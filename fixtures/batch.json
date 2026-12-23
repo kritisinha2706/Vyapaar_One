@@ -1,0 +1,50 @@
+{
+  "company": "SS-DEMO",
+  "batch": "DEMO-001",
+  "cutoff": "2026-12-23T05:00:00Z",
+  "date": "2026-12-23",
+  "sales": "180000.00",
+  "purchases": "125000.00",
+  "stock": [
+    {
+      "yard": "A",
+      "sku": "T12",
+      "label": "TMT 12 mm",
+      "unit": "kg",
+      "quantity": "1000"
+    },
+    {
+      "yard": "A",
+      "sku": "C50",
+      "label": "Cement 50 kg",
+      "unit": "bag",
+      "quantity": "495"
+    }
+  ],
+  "bills": [
+    {
+      "party": "D01",
+      "key": "1",
+      "reference": "INV-001",
+      "issued": "2026-10-01",
+      "due": "2026-11-23",
+      "open": "60000.00"
+    },
+    {
+      "party": "D01",
+      "key": "2",
+      "reference": "INV-002",
+      "issued": "2026-10-01",
+      "due": "2026-12-23",
+      "open": "40000.00"
+    },
+    {
+      "party": "D01",
+      "key": "3",
+      "reference": "INV-003",
+      "issued": "2026-10-01",
+      "due": null,
+      "open": "20000.00"
+    }
+  ]
+}
