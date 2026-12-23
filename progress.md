@@ -39,7 +39,7 @@ For each completed task, record the date, phase, change, evidence, result and ne
 
 | Ticket | Status | Evidence required before completion |
 |---|---|---|
-| S01 | Ready to start | Clean startup and health tests |
+| S01 | In progress (offline checks passed; DB checks blocked on Docker/PostgreSQL) | Clean startup and health tests |
 | S02 | Planned | Migration and access isolation tests |
 | S03 | Planned | Fixture import and dashboard assertions |
 | S04 | Planned | Flutter widget and navigation checks |
@@ -62,3 +62,18 @@ For each completed task, record the date, phase, change, evidence, result and ne
 - Next action and dependencies
 
 No product ticket is complete merely because a specification or test case exists.
+
+#### 2026-12-23 · S01 (Runnable foundation — partial, offline checks verified)
+
+- **Files changed**: Added root npm workspace (`package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.env.example`, `.gitignore`, `docker-compose.yml`), `packages/contracts`, `packages/domain`, and `apps/api` (Express app, Zod env validation, Prisma schema/seed, `/health/live`, `/health/ready`, and unit/route tests).
+- **Schema impact**: Baseline PostgreSQL datasource and Prisma client generator in `apps/api/prisma/schema.prisma` (no S02/S03 tables added yet).
+- **Commands run & results**:
+  - `npm install` — exited 0 (Node `v26.15.0`, npm `11.21.3`).
+  - `npm run db:generate` — exited 0 (`Generated Prisma Client (v6.19.3)`).
+  - `npm run build` — exited 0 across `@vyapaar/contracts`, `@vyapaar/domain`, `@vyapaar/api`.
+  - `npm run lint` — exited 0 (`eslint .`, 0 errors).
+  - `npm run typecheck` — exited 0 across all 3 workspaces (`tsc --noEmit`).
+  - `npm run test` — exited 0 (`@vyapaar/api`: 9 tests passed; `@vyapaar/domain`: 4 tests passed).
+  - `python verify.py` — exited 0 (`Sample shapes, totals, references and local links passed.`).
+- **Skipped/blocked checks**: `docker compose up -d`, `npm run db:migrate`, `npm run db:seed`, and live PostgreSQL `/health/ready` verification could not run because `docker` is not installed on this machine and no local PostgreSQL 16 instance is running.
+- **Next action**: Start PostgreSQL 16 via `docker compose up -d` (once Docker is available), run `npm run db:migrate` and `npm run db:seed`, verify `/health/ready` against live PostgreSQL, then proceed to **S02**.

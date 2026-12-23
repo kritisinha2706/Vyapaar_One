@@ -1,0 +1,20 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Prisma generated client (if custom output)
+apps/api/src/generated/

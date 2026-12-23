@@ -1,0 +1,29 @@
+{
+  "name": "vyapaar-one",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "npm --workspace=apps/api run dev",
+    "build": "npm --workspace=packages/contracts run build && npm --workspace=packages/domain run build && npm --workspace=apps/api run build",
+    "lint": "eslint .",
+    "typecheck": "npm --workspace=packages/contracts run typecheck && npm --workspace=packages/domain run typecheck && npm --workspace=apps/api run typecheck",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm --workspace=apps/api run db:generate",
+    "db:migrate": "npm --workspace=apps/api run db:migrate",
+    "db:seed": "npm --workspace=apps/api run db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.24.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.30.0",
+    "vitest": "^3.1.1"
+  }
+}
