@@ -1,3 +1,8 @@
+// Reference Prisma schema for SS Associate / Vyapaar One
+// Covers Database.md groups 01 (Identity & access), 02 (Read model),
+// 03 (Operational stock & purchasing), 04 (Commerce), and 05 (Accounting & reliability).
+// PostgreSQL 14+ DDL source of truth lives in prisma/migrations/.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -5,4 +10,1252 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  ACCOUNTANT
+  YARD
+  SALES
+  DEALER
+
+  @@map("role_kind")
+}
+
+// ---------------------------------------------------------------------------
+// 01 · Identity and access
+// ---------------------------------------------------------------------------
+
+model Company {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String   @unique
+  displayName String   @map("display_name")
+  timeZone    String   @default("Asia/Kolkata") @map("time_zone")
+  currency    String   @default("INR")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+
+  memberships       Membership[]
+  membershipGodowns MembershipGodown[]
+  branches          Branch[]
+  godowns           Godown[]
+  partyAccess       PartyAccess[]
+  auditEvents       AuditEvent[]
+  connectors        Connector[]
+  importBatches     ImportBatch[]
+  currentSnapshot   CurrentSnapshot?
+  parties           Party[]
+  variants          Variant[]
+  externalMaps      ExternalMap[]
+  snapshotStock     SnapshotStock[]
+  snapshotBills     SnapshotBill[]
+  snapshotTotals    SnapshotTotal[]
+  statementRows     StatementRow[]
+  statementOpenings StatementOpening[]
+  importIssues      ImportIssue[]
+  lots              Lot[]
+  balances          Balance[]
+  movements         Movement[]
+  purchaseOrders    PurchaseOrder[]
+  purchaseLines     PurchaseLine[]
+  receipts          Receipt[]
+  receiptLines      ReceiptLine[]
+  transfers         Transfer[]
+  transferLines     TransferLine[]
+  counts            Count[]
+  countLines        CountLine[]
+  returns           Return[]
+  returnLines       ReturnLine[]
+  priceLists        PriceList[]
+  dealerTerms       DealerTerm[]
+  addresses         Address[]
+  prices            Price[]
+  orders            Order[]
+  orderLines        OrderLine[]
+  reservations      Reservation[]
+  decisions         Decision[]
+  trips             Trip[]
+  dispatchLines     DispatchLine[]
+  proofs            Proof[]
+  deliveries         Delivery[]
+  deliveryLines      DeliveryLine[]
+  invoices           Invoice[]
+  invoiceLines       InvoiceLine[]
+  invoiceLinks       InvoiceLink[]
+  payments           Payment[]
+  paymentAllocations PaymentAllocation[]
+  postingJobs        PostingJob[]
+  commandResults     CommandResult[]
+  outbox             Outbox[]
+
+  @@map("companies")
+}
+
+model User {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authSubject String    @unique @map("auth_subject")
+  displayName String    @map("display_name")
+  disabledAt  DateTime? @map("disabled_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int       @default(1)
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+model Membership {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  role         Role
+  active       Boolean  @default(true)
+  allLocations Boolean  @default(false) @map("all_locations")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int      @default(1)
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  godowns          MembershipGodown[]
+  parties          PartyAccess[]
+  movements        Movement[]
+  receiptsReceived Receipt[]
+  countsCounted    Count[]            @relation("CountCountedBy")
+  countsApproved   Count[]            @relation("CountApprovedBy")
+  returnsApproved  Return[]
+  ordersSubmitted  Order[]
+  decisions        Decision[]
+  tripsConfirmed      Trip[]
+  proofsUploaded      Proof[]
+  postingJobsPrepared PostingJob[] @relation("PostingJobPreparedBy")
+  postingJobsApproved PostingJob[] @relation("PostingJobApprovedBy")
+
+  @@unique([companyId, id])
+  @@unique([companyId, userId, role])
+  @@map("memberships")
+}
+
+model Branch {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  godowns Godown[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("branches")
+}
+
+model Godown {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  code      String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branch           Branch             @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict)
+  memberships      MembershipGodown[]
+  snapshotStock    SnapshotStock[]
+  balances         Balance[]
+  movements        Movement[]
+  purchaseOrders   PurchaseOrder[]
+  transfersSource  Transfer[]         @relation("TransferSource")
+  transfersDest    Transfer[]         @relation("TransferDestination")
+  counts           Count[]
+  reservations     Reservation[]
+  trips            Trip[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("godowns")
+}
+
+model MembershipGodown {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  godownId     String   @map("godown_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [companyId, membershipId], references: [companyId, id], onDelete: Restrict)
+  godown     Godown     @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, membershipId, godownId])
+  @@map("membership_godowns")
+}
+
+model PartyAccess {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  partyId      String   @map("party_id") @db.Uuid
+  relationship String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [companyId, membershipId], references: [companyId, id], onDelete: Restrict)
+  party      Party      @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, membershipId, partyId, relationship])
+  @@map("party_access")
+}
+
+// Append-only: UPDATE and DELETE blocked by trigger in migration.sql
+model AuditEvent {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  actorKind     String   @map("actor_kind")
+  actorRef      String   @map("actor_ref")
+  action        String
+  targetType    String   @map("target_type")
+  targetId      String   @map("target_id")
+  requestId     String   @map("request_id")
+  reason        String?
+  redactedDelta Json     @default("{}") @map("redacted_delta")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, targetType, targetId, createdAt])
+  @@map("audit_events")
+}
+
+// ---------------------------------------------------------------------------
+// 02 · Read model
+// ---------------------------------------------------------------------------
+
+model Connector {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String    @map("company_id") @db.Uuid
+  externalCompanyKey String    @map("external_company_key")
+  deviceLabel        String    @map("device_label")
+  credentialRef      String    @map("credential_ref")
+  mode               String
+  lastSeenAt         DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version            Int       @default(1)
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  importBatches ImportBatch[]
+
+  @@unique([companyId, id])
+  @@map("connectors")
+}
+
+model ImportBatch {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  externalBatchKey String    @map("external_batch_key")
+  digest           String
+  sourceCutoff     DateTime  @map("source_cutoff") @db.Timestamptz(6)
+  businessDate     DateTime  @map("business_date") @db.Date
+  status           String
+  connectorId      String?   @map("connector_id") @db.Uuid
+  failureCode      String?   @map("failure_code")
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version          Int       @default(1)
+
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  connector         Connector?         @relation(fields: [companyId, connectorId], references: [companyId, id], onDelete: Restrict)
+  currentSnapshots  CurrentSnapshot[]
+  snapshotStock     SnapshotStock[]
+  snapshotBills     SnapshotBill[]
+  snapshotTotals    SnapshotTotal[]
+  statementRows     StatementRow[]
+  statementOpenings StatementOpening[]
+  importIssues      ImportIssue[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, externalBatchKey])
+  @@map("import_batches")
+}
+
+model CurrentSnapshot {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @unique @map("company_id") @db.Uuid
+  batchId   String   @map("batch_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("current_snapshots")
+}
+
+model Party {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  legalName String   @map("legal_name")
+  kind      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partyAccess       PartyAccess[]
+  snapshotBills     SnapshotBill[]
+  statementRows     StatementRow[]
+  statementOpenings StatementOpening[]
+  purchaseOrders    PurchaseOrder[]
+  returns           Return[]
+  dealerTerms       DealerTerm[]
+  addresses         Address[]
+  orders            Order[]
+  invoices          Invoice[]
+  payments          Payment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("parties")
+}
+
+model Variant {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  sku         String
+  brand       String
+  category    String
+  grade       String?
+  diameterMm  Decimal? @map("diameter_mm") @db.Decimal(20, 6)
+  lengthMm    Decimal? @map("length_mm") @db.Decimal(20, 6)
+  thicknessMm Decimal? @map("thickness_mm") @db.Decimal(20, 6)
+  baseUnit    String   @map("base_unit")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  snapshotStock  SnapshotStock[]
+  lots           Lot[]
+  balances       Balance[]
+  movements      Movement[]
+  purchaseLines  PurchaseLine[]
+  transferLines  TransferLine[]
+  countLines     CountLine[]
+  returnLines    ReturnLine[]
+  prices         Price[]
+  orderLines     OrderLine[]
+  invoiceLines   InvoiceLine[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, sku])
+  @@map("variants")
+}
+
+model ExternalMap {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  entityKind  String    @map("entity_kind")
+  externalKey String    @map("external_key")
+  localId     String    @map("local_id") @db.Uuid
+  verifiedBy  String?   @map("verified_by")
+  verifiedAt  DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int       @default(1)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, entityKind, externalKey])
+  @@map("external_maps")
+}
+
+model SnapshotStock {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  batchId     String   @map("batch_id") @db.Uuid
+  godownId    String   @map("godown_id") @db.Uuid
+  variantId   String   @map("variant_id") @db.Uuid
+  quantity    Decimal  @db.Decimal(20, 6)
+  unit        String
+  sourceLabel String   @map("source_label")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+  godown  Godown      @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  variant Variant     @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId, godownId, variantId])
+  @@map("snapshot_stock")
+}
+
+model SnapshotBill {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  batchId     String    @map("batch_id") @db.Uuid
+  partyId     String    @map("party_id") @db.Uuid
+  billKey     String    @map("bill_key")
+  reference   String
+  invoiceDate DateTime  @map("invoice_date") @db.Date
+  dueDate     DateTime? @map("due_date") @db.Date
+  openAmount  Decimal   @map("open_amount") @db.Decimal(20, 2)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+  party   Party       @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId, partyId, billKey])
+  @@index([companyId, batchId, partyId, dueDate])
+  @@map("snapshot_bills")
+}
+
+model SnapshotTotal {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  batchId     String   @map("batch_id") @db.Uuid
+  sales       Decimal  @db.Decimal(20, 2)
+  purchases   Decimal  @db.Decimal(20, 2)
+  periodStart DateTime @map("period_start") @db.Date
+  periodEnd   DateTime @map("period_end") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId])
+  @@map("snapshot_totals")
+}
+
+model StatementRow {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  batchId          String   @map("batch_id") @db.Uuid
+  partyId          String   @map("party_id") @db.Uuid
+  externalEntryKey String   @map("external_entry_key")
+  postedDate       DateTime @map("posted_date") @db.Date
+  sequence         Int
+  debit            Decimal  @db.Decimal(20, 2)
+  credit           Decimal  @db.Decimal(20, 2)
+  reference        String
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+  party   Party       @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId, partyId, postedDate, sequence, externalEntryKey])
+  @@map("statement_rows")
+}
+
+model StatementOpening {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  batchId       String   @map("batch_id") @db.Uuid
+  partyId       String   @map("party_id") @db.Uuid
+  asOf          DateTime @map("as_of") @db.Date
+  signedBalance Decimal  @map("signed_balance") @db.Decimal(20, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+  party   Party       @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId, partyId, asOf])
+  @@map("statement_openings")
+}
+
+model ImportIssue {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  batchId     String?   @map("batch_id") @db.Uuid
+  kind        String
+  externalKey String?   @map("external_key")
+  field       String?
+  code        String
+  safeDetail  String    @map("safe_detail")
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ImportBatch? @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, batchId, code])
+  @@map("import_issues")
+}
+
+// ---------------------------------------------------------------------------
+// 03 · Operational stock and purchasing
+// ---------------------------------------------------------------------------
+
+model Lot {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  variantId    String    @map("variant_id") @db.Uuid
+  batchCode    String    @map("batch_code")
+  receivedDate DateTime  @map("received_date") @db.Date
+  expiryDate   DateTime? @map("expiry_date") @db.Date
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int       @default(1)
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  variant   Variant    @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+  movements Movement[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, variantId, batchCode])
+  @@map("lots")
+}
+
+model Balance {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  godownId  String   @map("godown_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  physical  Decimal  @default(0) @db.Decimal(20, 6)
+  damaged   Decimal  @default(0) @db.Decimal(20, 6)
+  reserved  Decimal  @default(0) @db.Decimal(20, 6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  godown  Godown  @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  variant Variant @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, godownId, variantId])
+  @@map("balances")
+}
+
+// Append-only: UPDATE and DELETE blocked by trigger in migration.sql
+model Movement {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  godownId      String   @map("godown_id") @db.Uuid
+  variantId     String   @map("variant_id") @db.Uuid
+  lotId         String?  @map("lot_id") @db.Uuid
+  physicalDelta Decimal  @default(0) @map("physical_delta") @db.Decimal(20, 6)
+  damagedDelta  Decimal  @default(0) @map("damaged_delta") @db.Decimal(20, 6)
+  reservedDelta Decimal  @default(0) @map("reserved_delta") @db.Decimal(20, 6)
+  kind          String
+  sourceLineKey String   @map("source_line_key")
+  eventKey      String   @map("event_key")
+  legNumber     Int      @map("leg_number")
+  reversalOf    String?  @map("reversal_of") @db.Uuid
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(6)
+  actorId       String   @map("actor_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company        Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  godown         Godown     @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  variant        Variant    @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+  lot            Lot?       @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: Restrict)
+  reversalTarget Movement?  @relation("MovementReversal", fields: [companyId, reversalOf], references: [companyId, id], onDelete: Restrict)
+  reversals      Movement[] @relation("MovementReversal")
+  actor          Membership @relation(fields: [companyId, actorId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, eventKey, legNumber])
+  @@index([companyId, godownId, variantId, occurredAt])
+  @@map("movements")
+}
+
+model PurchaseOrder {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  supplierId    String   @map("supplier_id") @db.Uuid
+  destinationId String   @map("destination_id") @db.Uuid
+  number        String
+  expectedOn    DateTime @map("expected_on") @db.Date
+  status        String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version       Int      @default(1)
+
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  supplier    Party          @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: Restrict)
+  destination Godown         @relation(fields: [companyId, destinationId], references: [companyId, id], onDelete: Restrict)
+  lines       PurchaseLine[]
+  receipts    Receipt[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@map("purchase_orders")
+}
+
+model PurchaseLine {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  poId       String   @map("po_id") @db.Uuid
+  variantId  String   @map("variant_id") @db.Uuid
+  orderedQty Decimal  @map("ordered_qty") @db.Decimal(20, 6)
+  rate       Decimal  @db.Decimal(20, 6)
+  unit       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version    Int      @default(1)
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [companyId, poId], references: [companyId, id], onDelete: Restrict)
+  variant       Variant       @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+  receiptLines  ReceiptLine[]
+
+  @@unique([companyId, id])
+  @@map("purchase_lines")
+}
+
+model Receipt {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  poId        String   @map("po_id") @db.Uuid
+  supplierDoc String   @map("supplier_doc")
+  receivedBy  String   @map("received_by") @db.Uuid
+  receivedAt  DateTime @map("received_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [companyId, poId], references: [companyId, id], onDelete: Restrict)
+  receiver      Membership    @relation(fields: [companyId, receivedBy], references: [companyId, id], onDelete: Restrict)
+  lines         ReceiptLine[]
+
+  @@unique([companyId, id])
+  @@map("receipts")
+}
+
+model ReceiptLine {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  receiptId      String   @map("receipt_id") @db.Uuid
+  purchaseLineId String   @map("purchase_line_id") @db.Uuid
+  accepted       Decimal  @db.Decimal(20, 6)
+  damaged        Decimal  @db.Decimal(20, 6)
+  rejected       Decimal  @db.Decimal(20, 6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  receipt      Receipt      @relation(fields: [companyId, receiptId], references: [companyId, id], onDelete: Restrict)
+  purchaseLine PurchaseLine @relation(fields: [companyId, purchaseLineId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("receipt_lines")
+}
+
+model Transfer {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  sourceId      String   @map("source_id") @db.Uuid
+  destinationId String   @map("destination_id") @db.Uuid
+  status        String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version       Int      @default(1)
+
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  source      Godown         @relation("TransferSource", fields: [companyId, sourceId], references: [companyId, id], onDelete: Restrict)
+  destination Godown         @relation("TransferDestination", fields: [companyId, destinationId], references: [companyId, id], onDelete: Restrict)
+  lines       TransferLine[]
+
+  @@unique([companyId, id])
+  @@map("transfers")
+}
+
+model TransferLine {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  transferId   String   @map("transfer_id") @db.Uuid
+  variantId    String   @map("variant_id") @db.Uuid
+  shipped      Decimal  @db.Decimal(20, 6)
+  received     Decimal  @default(0) @db.Decimal(20, 6)
+  lossApproved Decimal  @default(0) @map("loss_approved") @db.Decimal(20, 6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int      @default(1)
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  transfer Transfer @relation(fields: [companyId, transferId], references: [companyId, id], onDelete: Restrict)
+  variant  Variant  @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("transfer_lines")
+}
+
+model Count {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  godownId   String   @map("godown_id") @db.Uuid
+  cutoff     DateTime @db.Timestamptz(6)
+  countedBy  String   @map("counted_by") @db.Uuid
+  approvedBy String?  @map("approved_by") @db.Uuid
+  status     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version    Int      @default(1)
+
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  godown   Godown      @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  counter  Membership  @relation("CountCountedBy", fields: [companyId, countedBy], references: [companyId, id], onDelete: Restrict)
+  approver Membership? @relation("CountApprovedBy", fields: [companyId, approvedBy], references: [companyId, id], onDelete: Restrict)
+  lines    CountLine[]
+
+  @@unique([companyId, id])
+  @@map("counts")
+}
+
+model CountLine {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  countId   String   @map("count_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  expected  Decimal  @db.Decimal(20, 6)
+  counted   Decimal  @db.Decimal(20, 6)
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  count   Count   @relation(fields: [companyId, countId], references: [companyId, id], onDelete: Restrict)
+  variant Variant @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, countId, variantId])
+  @@map("count_lines")
+}
+
+model Return {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  kind       String
+  partyId    String    @map("party_id") @db.Uuid
+  originRef  String    @map("origin_ref")
+  receivedAt DateTime? @map("received_at") @db.Timestamptz(6)
+  approvedBy String?   @map("approved_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version    Int       @default(1)
+
+  company  Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party    Party        @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+  approver Membership?  @relation(fields: [companyId, approvedBy], references: [companyId, id], onDelete: Restrict)
+  lines    ReturnLine[]
+
+  @@unique([companyId, id])
+  @@map("returns")
+}
+
+model ReturnLine {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  returnId        String   @map("return_id") @db.Uuid
+  variantId       String   @map("variant_id") @db.Uuid
+  originalLineRef String   @map("original_line_ref")
+  quantity        Decimal  @db.Decimal(20, 6)
+  condition       String
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  return  Return  @relation(fields: [companyId, returnId], references: [companyId, id], onDelete: Restrict)
+  variant Variant @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("return_lines")
+}
+
+// ---------------------------------------------------------------------------
+// 04 · Commerce
+// ---------------------------------------------------------------------------
+
+model PriceList {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  name      String
+  currency  String   @default("INR")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int      @default(1)
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  dealerTerms DealerTerm[]
+  prices      Price[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("price_lists")
+}
+
+model DealerTerm {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  partyId       String    @map("party_id") @db.Uuid
+  limitInr      Decimal   @map("limit_inr") @db.Decimal(20, 2)
+  creditDays    Int       @map("credit_days")
+  priceListId   String    @map("price_list_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version       Int       @default(1)
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party     Party     @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+  priceList PriceList @relation(fields: [companyId, priceListId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("dealer_terms")
+}
+
+model Address {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  partyId      String   @map("party_id") @db.Uuid
+  label        String
+  addressLines String   @map("address_lines")
+  locality     String
+  state        String
+  postalCode   String   @map("postal_code")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int      @default(1)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party   Party   @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("addresses")
+}
+
+model Price {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  priceListId String    @map("price_list_id") @db.Uuid
+  variantId   String    @map("variant_id") @db.Uuid
+  unit        String
+  rate        Decimal   @db.Decimal(20, 6)
+  startsAt    DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt      DateTime? @map("ends_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int       @default(1)
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  priceList PriceList @relation(fields: [companyId, priceListId], references: [companyId, id], onDelete: Restrict)
+  variant   Variant   @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, priceListId, variantId, unit, startsAt])
+  @@map("prices")
+}
+
+model Order {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  number         String
+  partyId        String    @map("party_id") @db.Uuid
+  revision       Int       @default(1)
+  submittedBy    String    @map("submitted_by") @db.Uuid
+  channel        String
+  shipToSnapshot Json      @map("ship_to_snapshot")
+  requestedDate  DateTime  @map("requested_date") @db.Date
+  freightPayer   String    @map("freight_payer")
+  status         String
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version        Int       @default(1)
+
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party     Party       @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+  submitter Membership  @relation(fields: [companyId, submittedBy], references: [companyId, id], onDelete: Restrict)
+  lines     OrderLine[]
+  decisions Decision[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, partyId, createdAt])
+  @@map("orders")
+}
+
+model OrderLine {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  orderId          String   @map("order_id") @db.Uuid
+  position         Int
+  variantId        String   @map("variant_id") @db.Uuid
+  orderedQty       Decimal  @map("ordered_qty") @db.Decimal(20, 6)
+  approvedQty      Decimal  @default(0) @map("approved_qty") @db.Decimal(20, 6)
+  cancelledQty     Decimal  @default(0) @map("cancelled_qty") @db.Decimal(20, 6)
+  unit             String
+  rateSnapshot     Decimal  @map("rate_snapshot") @db.Decimal(20, 6)
+  priceRef         String   @map("price_ref")
+  estimatedCharges Decimal  @default(0) @map("estimated_charges") @db.Decimal(20, 2)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version          Int      @default(1)
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order        Order         @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Restrict)
+  variant      Variant       @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+  reservations Reservation[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, orderId, position])
+  @@map("order_lines")
+}
+
+model Reservation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  orderLineId String   @map("order_line_id") @db.Uuid
+  godownId    String   @map("godown_id") @db.Uuid
+  allocated   Decimal  @db.Decimal(20, 6)
+  consumed    Decimal  @default(0) @db.Decimal(20, 6)
+  released    Decimal  @default(0) @db.Decimal(20, 6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  orderLine     OrderLine      @relation(fields: [companyId, orderLineId], references: [companyId, id], onDelete: Restrict)
+  godown        Godown         @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  dispatchLines DispatchLine[]
+
+  @@unique([companyId, id])
+  @@index([companyId, orderLineId])
+  @@map("reservations")
+}
+
+model Decision {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  revision    Int
+  kind        String
+  outcome     String
+  reviewerId  String   @map("reviewer_id") @db.Uuid
+  amountLimit Decimal? @map("amount_limit") @db.Decimal(20, 2)
+  reason      String
+  decidedAt   DateTime @map("decided_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order    Order      @relation(fields: [companyId, orderId], references: [companyId, id], onDelete: Restrict)
+  reviewer Membership @relation(fields: [companyId, reviewerId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("decisions")
+}
+
+model Trip {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  godownId     String   @map("godown_id") @db.Uuid
+  vehicleNo    String   @map("vehicle_no")
+  driverRef    String?  @map("driver_ref")
+  grossKg      Decimal? @map("gross_kg") @db.Decimal(20, 6)
+  tareKg       Decimal? @map("tare_kg") @db.Decimal(20, 6)
+  dispatchedAt DateTime @map("dispatched_at") @db.Timestamptz(6)
+  confirmedBy  String   @map("confirmed_by") @db.Uuid
+  status       String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int      @default(1)
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  godown        Godown         @relation(fields: [companyId, godownId], references: [companyId, id], onDelete: Restrict)
+  confirmer     Membership     @relation(fields: [companyId, confirmedBy], references: [companyId, id], onDelete: Restrict)
+  dispatchLines DispatchLine[]
+  deliveries    Delivery[]
+
+  @@unique([companyId, id])
+  @@map("trips")
+}
+
+model DispatchLine {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  tripId        String   @map("trip_id") @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  qtyBase       Decimal  @map("qty_base") @db.Decimal(20, 6)
+  measuredKg    Decimal? @map("measured_kg") @db.Decimal(20, 6)
+  unit          String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip          Trip           @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict)
+  reservation   Reservation    @relation(fields: [companyId, reservationId], references: [companyId, id], onDelete: Restrict)
+  deliveryLines DeliveryLine[]
+  invoiceLinks  InvoiceLink[]
+
+  @@unique([companyId, id])
+  @@map("dispatch_lines")
+}
+
+model Proof {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  storageKey String    @map("storage_key")
+  digest     String
+  mediaType  String    @map("media_type")
+  byteLength BigInt    @map("byte_length")
+  uploaderId String    @map("uploader_id") @db.Uuid
+  ownerKind  String    @map("owner_kind")
+  ownerRef   String    @map("owner_ref")
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version    Int       @default(1)
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  uploader   Membership @relation(fields: [companyId, uploaderId], references: [companyId, id], onDelete: Restrict)
+  deliveries Delivery[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, storageKey])
+  @@map("proofs")
+}
+
+model Delivery {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  tripId       String   @map("trip_id") @db.Uuid
+  confirmedAt  DateTime @map("confirmed_at") @db.Timestamptz(6)
+  recipientRef String   @map("recipient_ref")
+  proofId      String?  @map("proof_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version      Int      @default(1)
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip           @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict)
+  proof   Proof?         @relation(fields: [companyId, proofId], references: [companyId, id], onDelete: Restrict)
+  lines   DeliveryLine[]
+
+  @@unique([companyId, id])
+  @@map("deliveries")
+}
+
+model DeliveryLine {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  deliveryId     String   @map("delivery_id") @db.Uuid
+  dispatchLineId String   @map("dispatch_line_id") @db.Uuid
+  accepted       Decimal  @db.Decimal(20, 6)
+  disputed       Decimal  @default(0) @db.Decimal(20, 6)
+  reason         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  delivery     Delivery     @relation(fields: [companyId, deliveryId], references: [companyId, id], onDelete: Restrict)
+  dispatchLine DispatchLine @relation(fields: [companyId, dispatchLineId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("delivery_lines")
+}
+
+// ---------------------------------------------------------------------------
+// 05 · Accounting and reliability
+// ---------------------------------------------------------------------------
+
+model Invoice {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String    @map("company_id") @db.Uuid
+  partyId            String    @map("party_id") @db.Uuid
+  number             String
+  currency           String    @default("INR")
+  total              Decimal   @db.Decimal(20, 2)
+  state              String
+  externalVoucherKey String?   @map("external_voucher_key")
+  issuedOn           DateTime  @map("issued_on") @db.Date
+  dueOn              DateTime? @map("due_on") @db.Date
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version            Int       @default(1)
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party              Party               @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+  lines              InvoiceLine[]
+  paymentAllocations PaymentAllocation[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  invoiceId String   @map("invoice_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  quantity  Decimal  @db.Decimal(20, 6)
+  unit      String
+  rate      Decimal  @db.Decimal(20, 6)
+  amount    Decimal  @db.Decimal(20, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice       @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict)
+  variant Variant       @relation(fields: [companyId, variantId], references: [companyId, id], onDelete: Restrict)
+  links   InvoiceLink[]
+
+  @@unique([companyId, id])
+  @@map("invoice_lines")
+}
+
+model InvoiceLink {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  invoiceLineId  String   @map("invoice_line_id") @db.Uuid
+  dispatchLineId String   @map("dispatch_line_id") @db.Uuid
+  allocatedQty   Decimal  @map("allocated_qty") @db.Decimal(20, 6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoiceLine  InvoiceLine  @relation(fields: [companyId, invoiceLineId], references: [companyId, id], onDelete: Restrict)
+  dispatchLine DispatchLine @relation(fields: [companyId, dispatchLineId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("invoice_links")
+}
+
+model Payment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  partyId     String   @map("party_id") @db.Uuid
+  amount      Decimal  @db.Decimal(20, 2)
+  method      String
+  receivedOn  DateTime @map("received_on") @db.Date
+  externalRef String?  @map("external_ref")
+  state       String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version     Int      @default(1)
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  party       Party               @relation(fields: [companyId, partyId], references: [companyId, id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+
+  @@unique([companyId, id])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  paymentId  String   @map("payment_id") @db.Uuid
+  invoiceId  String   @map("invoice_id") @db.Uuid
+  amount     Decimal  @db.Decimal(20, 2)
+  reversalOf String?  @map("reversal_of") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company        Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payment        Payment             @relation(fields: [companyId, paymentId], references: [companyId, id], onDelete: Restrict)
+  invoice        Invoice             @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict)
+  reversalTarget PaymentAllocation?  @relation("PaymentAllocationReversal", fields: [companyId, reversalOf], references: [companyId, id], onDelete: Restrict)
+  reversals      PaymentAllocation[] @relation("PaymentAllocationReversal")
+
+  @@unique([companyId, id])
+  @@map("payment_allocations")
+}
+
+model PostingJob {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  entityKind       String    @map("entity_kind")
+  entityId         String    @map("entity_id") @db.Uuid
+  revision         Int
+  correlationRef   String    @map("correlation_ref")
+  immutablePayload Json      @map("immutable_payload")
+  digest           String
+  state            String
+  attempts         Int       @default(0)
+  leaseUntil       DateTime? @map("lease_until") @db.Timestamptz(6)
+  confirmedRef     String?   @map("confirmed_ref")
+  preparedBy       String    @map("prepared_by") @db.Uuid
+  approvedBy       String?   @map("approved_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version          Int       @default(1)
+
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  preparer Membership  @relation("PostingJobPreparedBy", fields: [companyId, preparedBy], references: [companyId, id], onDelete: Restrict)
+  approver Membership? @relation("PostingJobApprovedBy", fields: [companyId, approvedBy], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, entityKind, entityId, revision])
+  @@unique([companyId, correlationRef])
+  @@map("posting_jobs")
+}
+
+model CommandResult {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  actorRef      String   @map("actor_ref")
+  operation     String
+  commandKey    String   @map("command_key")
+  requestDigest String   @map("request_digest")
+  responseCode  Int      @map("response_code")
+  responseBody  Json     @map("response_body")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, actorRef, operation, commandKey])
+  @@map("command_results")
+}
+
+model Outbox {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  eventKey    String    @map("event_key")
+  topic       String
+  entityId    String    @map("entity_id") @db.Uuid
+  revision    Int
+  availableAt DateTime  @map("available_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, eventKey])
+  @@index([companyId, availableAt])
+  @@map("outbox")
 }

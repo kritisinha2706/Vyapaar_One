@@ -1,20 +1,26 @@
-# Dependencies & build artifacts
+# Dependencies & builds
 node_modules/
 dist/
 build/
 coverage/
-.turbo/
 
-# Environment & secrets
+# Secrets & local env (keep .env.example)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
 
-# Logs & OS files
+# Logs & caches
 *.log
-npm-debug.log*
+__pycache__/
+*.pyc
+.vite/
+
+# OS / editor
 .DS_Store
 Thumbs.db
-
-# Prisma generated client (if custom output)
-apps/api/src/generated/
+.vscode/
+.idea/

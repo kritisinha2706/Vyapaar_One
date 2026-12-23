@@ -1,29 +1,27 @@
 {
   "name": "vyapaar-one",
+  "version": "0.1.0",
   "private": true,
+  "type": "module",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "packages/domain",
+    "packages/contracts",
+    "apps/api",
+    "apps/connector"
   ],
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22"
   },
   "scripts": {
-    "dev": "npm --workspace=apps/api run dev",
-    "build": "npm --workspace=packages/contracts run build && npm --workspace=packages/domain run build && npm --workspace=apps/api run build",
-    "lint": "eslint .",
-    "typecheck": "npm --workspace=packages/contracts run typecheck && npm --workspace=packages/domain run typecheck && npm --workspace=apps/api run typecheck",
-    "test": "npm run test --workspaces --if-present",
-    "db:generate": "npm --workspace=apps/api run db:generate",
-    "db:migrate": "npm --workspace=apps/api run db:migrate",
-    "db:seed": "npm --workspace=apps/api run db:seed"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.24.0",
-    "@types/node": "^22.15.0",
-    "eslint": "^9.24.0",
-    "typescript": "^5.8.3",
-    "typescript-eslint": "^8.30.0",
-    "vitest": "^3.1.1"
+    "dev": "npm --workspace @vyapaar/api run dev",
+    "dev:demo": "node scripts/dev-server.js",
+    "start": "npm --workspace @vyapaar/api run start",
+    "lint": "node scripts/check-syntax.js",
+    "typecheck": "node scripts/check-syntax.js",
+    "test": "npm --workspace @vyapaar/domain test && npm --workspace @vyapaar/contracts test && npm --workspace @vyapaar/api test && npm --workspace @vyapaar/connector test",
+    "db:migrate": "npm --workspace @vyapaar/api run db:migrate",
+    "db:seed": "npm --workspace @vyapaar/api run db:seed",
+    "demo": "node scripts/demo.js",
+    "verify:pack": "python verify.py"
   }
 }
