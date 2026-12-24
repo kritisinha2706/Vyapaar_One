@@ -3,17 +3,27 @@ import { createPool, checkDatabaseReady } from './db/client.js';
 import { createPgIdentityRepo } from './repositories/identityRepo.js';
 import { createPgPilotRepo } from './repositories/pilotRepo.js';
 import { createApp } from './app.js';
+import { createNeonTokenVerifier } from './middleware/neonTokenVerifier.js';
 
 const config = loadConfig(process.env);
 const pool = createPool(config.databaseUrl);
 const identityRepo = createPgIdentityRepo(pool);
 const pilotRepo = createPgPilotRepo(pool);
 
+const tokenVerifier =
+  config.authMode === 'verified' && config.neonAuthJwksUrl
+    ? createNeonTokenVerifier({
+        jwksUrl: config.neonAuthJwksUrl,
+        issuer: config.neonAuthBaseUrl || undefined
+      })
+    : undefined;
+
 const app = createApp({
   config,
   identityRepo,
   pilotRepo,
-  checkReady: () => checkDatabaseReady(pool)
+  checkReady: () => checkDatabaseReady(pool),
+  tokenVerifier
 });
 
 const server = app.listen(config.port, () => {

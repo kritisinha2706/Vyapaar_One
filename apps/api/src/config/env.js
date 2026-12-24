@@ -61,6 +61,9 @@ export function loadConfig(env = process.env) {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const neonAuthBaseUrl = String(env.NEON_AUTH_BASE_URL ?? '').trim();
+  const neonAuthJwksUrl = String(env.NEON_AUTH_JWKS_URL ?? '').trim();
+
   return Object.freeze({
     appEnv,
     port,
@@ -69,6 +72,8 @@ export function loadConfig(env = process.env) {
     importMode,
     postingEnabled,
     staleAfterSeconds,
-    allowedOrigins: Object.freeze(allowedOrigins)
+    allowedOrigins: Object.freeze(allowedOrigins),
+    neonAuthBaseUrl,
+    neonAuthJwksUrl
   });
 }

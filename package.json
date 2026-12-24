@@ -23,5 +23,9 @@
     "db:seed": "npm --workspace @vyapaar/api run db:seed",
     "demo": "node scripts/demo.js",
     "verify:pack": "python verify.py"
+  },
+  "dependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32"
   }
 }

@@ -10,6 +10,7 @@ import { InventoryView } from './views/InventoryView.jsx';
 import { OrdersView } from './views/OrdersView.jsx';
 import { AccountingView } from './views/AccountingView.jsx';
 import { StatePanel } from './components/StatePanel.jsx';
+import { AuthPanel } from './components/AuthPanel.jsx';
 
 const COMPANIES = ['SS-DEMO', 'OTHER-CO'];
 
@@ -35,8 +36,12 @@ export function App() {
   const queryClient = useQueryClient();
   const [company, setCompany] = useState('SS-DEMO');
   const [actor, setActor] = useState('fixture-owner');
+  const [neonAuth, setNeonAuth] = useState(null);
   const [navCollapsed, setNavCollapsed] = useState(true);
   const [locationState, setLocationState] = useState(() => parseHashRoute(window.location.hash));
+
+  const effectiveToken = neonAuth?.token || actor;
+  const effectiveActorKey = neonAuth?.user?.id || actor;
 
   useEffect(() => {
     const onHashChange = () => {
@@ -65,10 +70,18 @@ export function App() {
 
   // Scoped header metadata query; never flashes previous company or actor data.
   const statusQuery = useQuery({
-    queryKey: [actor, company, 'sync-status'],
-    queryFn: ({ signal }) => getSyncStatus({ token: actor, company, signal }),
-    enabled: Boolean(actor && company),
+    queryKey: [effectiveActorKey, company, 'sync-status'],
+    queryFn: ({ signal }) => getSyncStatus({ token: effectiveToken, company, signal }),
+    enabled: Boolean(effectiveToken && company),
   });
+
+  const handleNeonAuthChange = useCallback(
+    (authState) => {
+      queryClient.clear();
+      setNeonAuth(authState);
+    },
+    [queryClient]
+  );
 
   const meta = statusQuery.data?.meta ?? null;
 
@@ -89,7 +102,7 @@ export function App() {
   }
 
   function connectionPill() {
-    if (!actor) return <span className="badge badge-warning">Signed out</span>;
+    if (!effectiveToken) return <span className="badge badge-warning">Signed out</span>;
     if (statusQuery.isPending) return <span className="badge badge-primary">Checking…</span>;
     if (statusQuery.isError) {
       const status = statusQuery.error?.status;
@@ -146,7 +159,7 @@ export function App() {
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-controls">
-            <span className="badge badge-primary">Demo mode</span>
+            <span className="badge badge-primary">{neonAuth?.token ? 'Neon Auth' : 'Demo mode'}</span>
             {meta?.fixture && <span className="badge badge-warning">Demo data</span>}
 
             <label className="field-inline">
@@ -201,10 +214,11 @@ export function App() {
         </header>
 
         <main className="content">
-          {!actor ? (
+          <AuthPanel onAuthChange={handleNeonAuthChange} />
+          {!effectiveToken ? (
             <StatePanel
               title="Signed out"
-              message="Cached data has been cleared. Select a fixture actor token above to review data in Demo mode."
+              message="Cached data has been cleared. Sign in above or select a fixture actor token to review data."
               action={
                 <button
                   type="button"
@@ -217,38 +231,38 @@ export function App() {
             />
           ) : locationState.route === 'overview' ? (
             <OverviewView
-              key={`${actor}-${company}`}
-              actor={actor}
-              token={actor}
+              key={`${effectiveActorKey}-${company}`}
+              actor={effectiveActorKey}
+              token={effectiveToken}
               company={company}
               onNavigate={navigate}
             />
           ) : locationState.route === 'stock' ? (
             <StockView
-              key={`${actor}-${company}`}
-              actor={actor}
-              token={actor}
+              key={`${effectiveActorKey}-${company}`}
+              actor={effectiveActorKey}
+              token={effectiveToken}
               company={company}
               params={locationState.params}
               onUpdateParams={updateParams}
             />
           ) : locationState.route === 'parties' ? (
             <PartiesView
-              key={`${actor}-${company}`}
-              actor={actor}
-              token={actor}
+              key={`${effectiveActorKey}-${company}`}
+              actor={effectiveActorKey}
+              token={effectiveToken}
               company={company}
               params={locationState.params}
               onUpdateParams={updateParams}
             />
           ) : locationState.route === 'inventory' ? (
-            <InventoryView key={`${actor}-${company}`} actor={actor} token={actor} company={company} />
+            <InventoryView key={`${effectiveActorKey}-${company}`} actor={effectiveActorKey} token={effectiveToken} company={company} />
           ) : locationState.route === 'orders' ? (
-            <OrdersView key={`${actor}-${company}`} actor={actor} token={actor} company={company} />
+            <OrdersView key={`${effectiveActorKey}-${company}`} actor={effectiveActorKey} token={effectiveToken} company={company} />
           ) : locationState.route === 'accounting' ? (
-            <AccountingView key={`${actor}-${company}`} actor={actor} token={actor} company={company} />
+            <AccountingView key={`${effectiveActorKey}-${company}`} actor={effectiveActorKey} token={effectiveToken} company={company} />
           ) : (
-            <SyncView key={`${actor}-${company}`} actor={actor} token={actor} company={company} />
+            <SyncView key={`${effectiveActorKey}-${company}`} actor={effectiveActorKey} token={effectiveToken} company={company} />
           )}
         </main>
       </div>
