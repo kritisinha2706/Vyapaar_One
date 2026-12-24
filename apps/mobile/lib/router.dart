@@ -1,14 +1,20 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'screens/accounting_screen.dart';
 import 'screens/denied_screen.dart';
 import 'screens/dealer_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/inventory_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/more_screen.dart';
+import 'screens/orders_screen.dart';
 import 'screens/parties_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/stock_screen.dart';
+import 'screens/sync_screen.dart';
 import 'screens/yard_screen.dart';
 import 'state.dart';
 import 'widgets.dart';
@@ -82,12 +88,33 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const MoreScreen(),
           ),
           GoRoute(
+            path: '/inventory',
+            builder: (context, state) => const InventoryScreen(),
+          ),
+          GoRoute(
+            path: '/orders',
+            builder: (context, state) => const OrdersScreen(),
+          ),
+          GoRoute(
+            path: '/accounting',
+            builder: (context, state) => const AccountingScreen(),
+          ),
+          GoRoute(
+            path: '/sync',
+            builder: (context, state) => const SyncScreen(),
+          ),
+          GoRoute(
             path: '/yard',
-            builder: (context, state) => const _YardRouteScreen(),
+            builder: (context, state) => _YardRouteScreen(
+              sku: state.uri.queryParameters['sku'],
+            ),
           ),
           GoRoute(
             path: '/dealer',
-            builder: (context, state) => const _DealerRouteScreen(),
+            builder: (context, state) => _DealerRouteScreen(
+              partyCode: state.uri.queryParameters['party'],
+              godown: state.uri.queryParameters['godown'],
+            ),
           ),
         ],
       ),
@@ -95,30 +122,67 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _YardRouteScreen extends ConsumerWidget {
-  const _YardRouteScreen();
+int _routeIdempotencySeq = 0;
+
+String _nextIdempotencyKey(String prefix) {
+  _routeIdempotencySeq += 1;
+  return '$prefix-${DateTime.now().microsecondsSinceEpoch}-$_routeIdempotencySeq';
+}
+
+class _YardRouteScreen extends ConsumerStatefulWidget {
+  const _YardRouteScreen({this.sku});
+
+  final String? sku;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_YardRouteScreen> createState() => _YardRouteScreenState();
+}
+
+class _YardRouteScreenState extends ConsumerState<_YardRouteScreen> {
+  String? _idempotencyKey;
+  String? _lastPayloadKey;
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     if (session == null) return const SizedBox.shrink();
 
+    final sku = (widget.sku != null && widget.sku!.trim().isNotEmpty)
+        ? widget.sku!.trim()
+        : 'T12';
+
     return YardScreen(
       onSubmit: (draft) async {
+        final lines = <Map<String, String>>[
+          {
+            'sku': sku,
+            'qty': draft.allocatedKg.toString(),
+            'unit': 'kg',
+          },
+        ];
+        final payloadKey = jsonEncode({
+          'company': session.company,
+          'vehicleNo': draft.vehicleNo,
+          'grossKg': draft.grossKg.toString(),
+          'tareKg': draft.tareKg.toString(),
+          'lines': lines,
+        });
+        if (_idempotencyKey == null || _lastPayloadKey != payloadKey) {
+          _idempotencyKey = _nextIdempotencyKey('yard');
+          _lastPayloadKey = payloadKey;
+        }
+        final key = _idempotencyKey!;
         await ref.read(pilotApiClientProvider).submitDispatch(
               token: session.token,
               company: session.company,
               vehicleNo: draft.vehicleNo,
               grossKg: draft.grossKg.toString(),
               tareKg: draft.tareKg.toString(),
-              lines: [
-                {
-                  'sku': 'T12',
-                  'qty': draft.allocatedKg.toString(),
-                  'unit': 'kg',
-                },
-              ],
+              lines: lines,
+              idempotencyKey: key,
             );
+        _idempotencyKey = null;
+        _lastPayloadKey = null;
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Dispatch submitted')),
@@ -129,13 +193,34 @@ class _YardRouteScreen extends ConsumerWidget {
   }
 }
 
-class _DealerRouteScreen extends ConsumerWidget {
-  const _DealerRouteScreen();
+class _DealerRouteScreen extends ConsumerStatefulWidget {
+  const _DealerRouteScreen({this.partyCode, this.godown});
+
+  final String? partyCode;
+  final String? godown;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DealerRouteScreen> createState() => _DealerRouteScreenState();
+}
+
+class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
+  String? _idempotencyKey;
+  String? _lastPayloadKey;
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     if (session == null) return const SizedBox.shrink();
+
+    final partyCode =
+        (widget.partyCode != null && widget.partyCode!.trim().isNotEmpty)
+            ? widget.partyCode!.trim()
+            : 'D01';
+
+    final godown =
+        (widget.godown != null && widget.godown!.trim().isNotEmpty)
+            ? widget.godown!.trim()
+            : 'A';
 
     final scope = (
       epoch: session.epoch,
@@ -160,22 +245,43 @@ class _DealerRouteScreen extends ConsumerWidget {
       data: (items) => DealerCheckoutScreen(
         catalogue: items,
         unresolvedCharges: const ['Freight (confirm before dispatch)'],
-        onSubmit: (lines) {
-          return ref.read(pilotApiClientProvider).submitDealerOrder(
-                token: session.token,
-                company: session.company,
-                partyCode: 'D01',
-                lines: lines
-                    .map((line) => {
-                          'sku': line.item.sku,
-                          'qty': line.quantity.toString(),
-                          'unit': line.item.unit,
-                        })
-                    .toList(),
-                shipToAddress: 'Not specified',
-                requestedDate: 'Not specified',
-                freightPayer: 'To-pay (dealer)',
-              );
+        onSubmit: (lines) async {
+          final payloadLines = lines
+              .map((line) => <String, dynamic>{
+                    'sku': line.item.sku,
+                    'qty': line.quantity.toString(),
+                    'unit': line.item.unit,
+                  })
+              .toList();
+          final payloadKey = jsonEncode({
+            'company': session.company,
+            'partyCode': partyCode,
+            'godown': godown,
+            'shipToAddress': 'Not specified',
+            'requestedDate': 'Not specified',
+            'freightPayer': 'To-pay (dealer)',
+            'lines': payloadLines,
+          });
+          if (_idempotencyKey == null || _lastPayloadKey != payloadKey) {
+            _idempotencyKey = _nextIdempotencyKey('dealer');
+            _lastPayloadKey = payloadKey;
+          }
+          final key = _idempotencyKey!;
+          final orderRef =
+              await ref.read(pilotApiClientProvider).submitDealerOrder(
+                    token: session.token,
+                    company: session.company,
+                    partyCode: partyCode,
+                    lines: payloadLines,
+                    shipToAddress: 'Not specified',
+                    requestedDate: 'Not specified',
+                    freightPayer: 'To-pay (dealer)',
+                    godown: godown,
+                    idempotencyKey: key,
+                  );
+          _idempotencyKey = null;
+          _lastPayloadKey = null;
+          return orderRef;
         },
       ),
     );

@@ -191,3 +191,70 @@ class PilotApiException implements Exception {
   @override
   String toString() => 'PilotApiException($code, $statusCode): $message';
 }
+
+class HealthStatus {
+  const HealthStatus({required this.status});
+
+  final String status;
+
+  bool get isOk => status == 'ok' || status == 'ready';
+
+  factory HealthStatus.fromJson(Map<String, dynamic> json) {
+    return HealthStatus(
+      status: json['status']?.toString() ?? 'unknown',
+    );
+  }
+}
+
+class SyncAttempt {
+  const SyncAttempt({
+    required this.raw,
+    this.id,
+    this.status,
+    this.batch,
+    this.startedAt,
+    this.finishedAt,
+    this.error,
+  });
+
+  final Map<String, dynamic> raw;
+  final String? id;
+  final String? status;
+  final String? batch;
+  final String? startedAt;
+  final String? finishedAt;
+  final String? error;
+
+  factory SyncAttempt.fromJson(Map<String, dynamic> json) {
+    return SyncAttempt(
+      raw: json,
+      id: json['id']?.toString(),
+      status: json['status']?.toString(),
+      batch: json['batch']?.toString(),
+      startedAt: json['startedAt']?.toString() ?? json['attemptedAt']?.toString(),
+      finishedAt: json['finishedAt']?.toString(),
+      error: json['error']?.toString(),
+    );
+  }
+}
+
+class SyncAttemptsResponse {
+  const SyncAttemptsResponse({
+    required this.company,
+    required this.items,
+  });
+
+  final String company;
+  final List<SyncAttempt> items;
+
+  factory SyncAttemptsResponse.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return SyncAttemptsResponse(
+      company: json['company']?.toString() ?? '',
+      items: rawItems
+          .whereType<Map>()
+          .map((item) => SyncAttempt.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+    );
+  }
+}

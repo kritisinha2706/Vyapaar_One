@@ -103,6 +103,15 @@ final pilotApiClientProvider = Provider<PilotApiClient>((ref) {
   return DioPilotApiClient(baseUrl: ref.watch(apiBaseUrlProvider));
 });
 
+VyapaarApiClient _requireVyapaarClient(Ref ref) {
+  final client = ref.watch(pilotApiClientProvider);
+  if (client is VyapaarApiClient) return client;
+  throw const PilotApiException(
+    code: 'UNSUPPORTED_CLIENT',
+    message: 'This API client does not support extended endpoints.',
+  );
+}
+
 class SessionNotifier extends Notifier<SessionState?> {
   int _epochCounter = 0;
 
@@ -137,6 +146,13 @@ class SessionNotifier extends Notifier<SessionState?> {
     ref.invalidate(dashboardProvider);
     ref.invalidate(stockProvider);
     ref.invalidate(openBillsProvider);
+    ref.invalidate(dealerCatalogueProvider);
+    ref.invalidate(syncAttemptsProvider);
+    ref.invalidate(inventoryBalancesProvider);
+    ref.invalidate(ordersProvider);
+    ref.invalidate(invoicesProvider);
+    ref.invalidate(paymentsProvider);
+    ref.invalidate(postingJobsProvider);
   }
 }
 
@@ -182,4 +198,52 @@ final dealerCatalogueProvider = FutureProvider.autoDispose
         token: key.token,
         company: key.company,
       );
+});
+
+final syncAttemptsProvider = FutureProvider.autoDispose
+    .family<SyncAttemptsResponse, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).getSyncAttempts(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final inventoryBalancesProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).getInventoryBalances(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final ordersProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listOrders(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final invoicesProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listInvoices(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final paymentsProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listPayments(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final postingJobsProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listPostingJobs(
+    token: key.token,
+    company: key.company,
+  );
 });

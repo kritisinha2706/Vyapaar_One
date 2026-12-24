@@ -35,8 +35,26 @@ ResponseBody _jsonResponse(int statusCode, Map<String, dynamic> body) {
   );
 }
 
+ResponseBody _textResponse(int statusCode, String body,
+    {String contentType = 'text/html'}) {
+  return ResponseBody.fromString(
+    body,
+    statusCode,
+    headers: {
+      Headers.contentTypeHeader: [contentType],
+    },
+  );
+}
+
+DioPilotApiClient _makeClient(_StubAdapter adapter) {
+  final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+    ..httpClientAdapter = adapter;
+  return DioPilotApiClient(baseUrl: 'http://localhost:3000', dio: dio);
+}
+
 void main() {
-  test('getDashboard sends bearer header and company query and parses payload', () async {
+  test('getDashboard sends bearer header and company query and parses payload',
+      () async {
     final adapter = _StubAdapter((_) => _jsonResponse(200, {
           'meta': {
             'company': 'SS-DEMO',
@@ -53,10 +71,7 @@ void main() {
           'unknownDue': '20000.00',
         }));
 
-    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
-      ..httpClientAdapter = adapter;
-    final client = DioPilotApiClient(baseUrl: 'http://localhost:3000', dio: dio);
-
+    final client = _makeClient(adapter);
     final summary = await client.getDashboard(
       token: 'fixture-owner',
       company: 'SS-DEMO',
@@ -69,7 +84,70 @@ void main() {
     expect(summary.meta.batch, 'DEMO-001');
   });
 
-  test('maps 409 NO_SNAPSHOT and 403 FORBIDDEN into PilotApiException', () async {
+  test('health endpoints call /health/live and /health/ready without auth',
+      () async {
+    final adapter = _StubAdapter((req) {
+      if (req.path == '/health/live') {
+        return _jsonResponse(200, {'status': 'ok'});
+      }
+      return _jsonResponse(200, {'status': 'ready'});
+    });
+    final client = _makeClient(adapter);
+
+    final live = await client.getHealthLive();
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/health/live');
+    expect(adapter.lastRequest?.headers['Authorization'], isNull);
+    expect(live.isOk, isTrue);
+
+    final ready = await client.getHealthReady();
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/health/ready');
+    expect(ready.status, 'ready');
+  });
+
+  test('pilot routes cover fixture batches and sync attempts', () async {
+    final adapter = _StubAdapter((req) {
+      if (req.path == '/v1/sync/attempts') {
+        return _jsonResponse(200, {
+          'company': 'SS-DEMO',
+          'items': [
+            {'id': 'att-1', 'status': 'SUCCEEDED', 'batch': 'DEMO-001'},
+          ],
+        });
+      }
+      return _jsonResponse(200, {'ok': true});
+    });
+    final client = _makeClient(adapter);
+
+    await client.publishFixtureBatch(
+      token: 'fixture-importer',
+      company: 'SS-DEMO',
+      body: {'batch': 'DEMO-002'},
+      idempotencyKey: 'idem-batch-1',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/fixture/batches');
+    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'idem-batch-1');
+
+    final attempts = await client.getSyncAttempts(
+      token: 'fixture-owner',
+      company: 'SS-DEMO',
+      limit: 10,
+    );
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/v1/sync/attempts');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'limit': 10,
+    });
+    expect(attempts.company, 'SS-DEMO');
+    expect(attempts.items.single.id, 'att-1');
+  });
+
+  test('maps 409 NO_SNAPSHOT, 403 FORBIDDEN, and non-JSON errors safely',
+      () async {
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'));
     final client = DioPilotApiClient(baseUrl: 'http://localhost:3000', dio: dio);
 
@@ -100,6 +178,466 @@ void main() {
             .having((e) => e.statusCode, 'statusCode', 403),
       ),
     );
+
+    // Non-JSON HTML error page must not throw FormatException/TypeError.
+    dio.httpClientAdapter =
+        _StubAdapter((_) => _textResponse(503, '<html>Bad Gateway</html>'));
+    await expectLater(
+      client.getHealthReady(),
+      throwsA(
+        isA<PilotApiException>()
+            .having((e) => e.code, 'code', 'UNAVAILABLE')
+            .having((e) => e.statusCode, 'statusCode', 503),
+      ),
+    );
+
+    // Non-JSON 200 body must throw PilotApiException(INVALID_RESPONSE).
+    dio.httpClientAdapter = _StubAdapter(
+        (_) => _textResponse(200, 'not-json', contentType: 'text/plain'));
+    await expectLater(
+      client.getInventoryBalances(token: 'fixture-owner', company: 'SS-DEMO'),
+      throwsA(
+        isA<PilotApiException>()
+            .having((e) => e.code, 'code', 'INVALID_RESPONSE'),
+      ),
+    );
+
+    // Raw JSON string error response should still parse code/message/requestId.
+    dio.httpClientAdapter = _StubAdapter((_) => _textResponse(
+          422,
+          jsonEncode({
+            'code': 'BAD_STATE',
+            'message': 'Cannot transition order.',
+            'requestId': 'req-str-1',
+          }),
+          contentType: 'text/plain',
+        ));
+    await expectLater(
+      client.approveOrder(
+        token: 'fixture-owner',
+        company: 'SS-DEMO',
+        orderId: 'ord-1',
+      ),
+      throwsA(
+        isA<PilotApiException>()
+            .having((e) => e.code, 'code', 'BAD_STATE')
+            .having((e) => e.statusCode, 'statusCode', 422)
+            .having((e) => e.requestId, 'requestId', 'req-str-1'),
+      ),
+    );
+  });
+
+  test('ops inventory routes send exact paths, methods, company query, and idempotency',
+      () async {
+    final adapter = _StubAdapter((_) => _jsonResponse(200, {'ok': true}));
+    final client = _makeClient(adapter);
+
+    await client.getInventoryBalances(
+      token: 't',
+      company: 'SS-DEMO',
+      godown: 'Y1',
+      sku: 'T12',
+    );
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/v1/inventory/balances');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'godown': 'Y1',
+      'sku': 'T12',
+    });
+
+    await client.getInventoryMovements(
+      token: 't',
+      company: 'SS-DEMO',
+      godown: 'Y1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/inventory/movements');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'godown': 'Y1',
+    });
+
+    await client.recordInventoryOpening(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'sku': 'T12', 'qty': '100'},
+      idempotencyKey: 'k-open',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/inventory/opening');
+    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-open');
+
+    await client.recordInventoryDamage(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'sku': 'T12', 'qty': '2'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/inventory/damage');
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], isNotEmpty);
+
+    await client.disposeInventoryDamage(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'sku': 'T12', 'qty': '1'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/inventory/dispose-damage');
+
+    await client.rebuildCheckInventory(token: 't', company: 'SS-DEMO');
+    expect(adapter.lastRequest?.path, '/v1/inventory/rebuild-check');
+
+    await client.createPurchaseOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'supplier': 'SUP-1'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/purchase-orders');
+
+    await client.receivePurchaseOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      purchaseOrderId: 'po/1',
+      body: {'qty': '10'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/purchase-orders/po%2F1/receipts');
+
+    await client.createTransfer(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'from': 'Y1', 'to': 'Y2'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/transfers');
+
+    await client.shipTransfer(
+      token: 't',
+      company: 'SS-DEMO',
+      transferId: 'tr-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/transfers/tr-1/ship');
+
+    await client.receiveTransfer(
+      token: 't',
+      company: 'SS-DEMO',
+      transferId: 'tr-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/transfers/tr-1/receive');
+
+    await client.createCount(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'godown': 'Y1'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/counts');
+
+    await client.approveCount(
+      token: 't',
+      company: 'SS-DEMO',
+      countId: 'cnt-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/counts/cnt-1/approve');
+  });
+
+  test('ops order and pricing routes support exceptionDecision and versions',
+      () async {
+    final adapter = _StubAdapter((_) => _jsonResponse(200, {'ok': true}));
+    final client = _makeClient(adapter);
+
+    await client.listOrders(
+      token: 't',
+      company: 'SS-DEMO',
+      party: 'D01',
+      status: 'SUBMITTED',
+    );
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/v1/orders');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'party': 'D01',
+      'status': 'SUBMITTED',
+    });
+
+    await client.getOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/orders/ord-1');
+
+    await client.submitOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+      expectedVersion: 1,
+      idempotencyKey: 'k-sub',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/orders/ord-1/submit');
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-sub');
+    expect(adapter.lastRequest?.data, {'expectedVersion': 1});
+
+    await client.approveOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+      expectedVersion: 2,
+      exceptionDecision: {'action': 'OVERRIDE', 'reason': 'Approved by owner'},
+      idempotencyKey: 'k-app',
+    );
+    expect(adapter.lastRequest?.path, '/v1/orders/ord-1/approve');
+    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-app');
+    expect(adapter.lastRequest?.data, {
+      'expectedVersion': 2,
+      'exceptionDecision': {'action': 'OVERRIDE', 'reason': 'Approved by owner'},
+    });
+
+    await client.cancelOrderRemainder(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+      expectedVersion: 3,
+      reason: 'Short supply',
+    );
+    expect(adapter.lastRequest?.path, '/v1/orders/ord-1/cancel-remainder');
+    expect(adapter.lastRequest?.data, {
+      'expectedVersion': 3,
+      'reason': 'Short supply',
+    });
+
+    await client.setPrice(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'sku': 'T12', 'rate': '65.00'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/pricing');
+
+    await client.setDealerTerms(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'partyCode': 'D01', 'creditLimit': '500000.00'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/dealer-terms');
+  });
+
+  test('finance routes cover dispatches, invoices, payments, and posting jobs',
+      () async {
+    final adapter = _StubAdapter((_) => _jsonResponse(200, {'ok': true}));
+    final client = _makeClient(adapter);
+
+    await client.listDispatches(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+      status: 'DISPATCHED',
+    );
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/v1/dispatches');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'orderId': 'ord-1',
+      'status': 'DISPATCHED',
+    });
+
+    await client.recordDelivery(
+      token: 't',
+      company: 'SS-DEMO',
+      dispatchId: 'dsp-1',
+      body: {'receivedBy': 'Store'},
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/dispatches/dsp-1/deliveries');
+
+    await client.listInvoices(
+      token: 't',
+      company: 'SS-DEMO',
+      party: 'D01',
+      status: 'OPEN',
+    );
+    expect(adapter.lastRequest?.path, '/v1/invoices');
+
+    await client.createInvoice(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'partyCode': 'D01'},
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/invoices');
+
+    await client.linkInvoiceToDispatch(
+      token: 't',
+      company: 'SS-DEMO',
+      invoiceId: 'inv-1',
+      body: {'dispatchId': 'dsp-1'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/invoices/inv-1/links');
+
+    await client.listPayments(
+      token: 't',
+      company: 'SS-DEMO',
+      party: 'D01',
+    );
+    expect(adapter.lastRequest?.path, '/v1/payments');
+
+    await client.recordPayment(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'amount': '5000.00'},
+      idempotencyKey: 'k-pay',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/payments');
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-pay');
+
+    await client.allocatePayment(
+      token: 't',
+      company: 'SS-DEMO',
+      paymentId: 'pay-1',
+      body: {'invoiceId': 'inv-1', 'amount': '5000.00'},
+    );
+    expect(adapter.lastRequest?.path, '/v1/payments/pay-1/allocations');
+
+    await client.listPostingJobs(
+      token: 't',
+      company: 'SS-DEMO',
+      state: 'PREPARED',
+    );
+    expect(adapter.lastRequest?.path, '/v1/posting-jobs');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'state': 'PREPARED',
+    });
+
+    await client.preparePostingJob(
+      token: 't',
+      company: 'SS-DEMO',
+      body: {'invoiceId': 'inv-1'},
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/posting-jobs');
+
+    await client.approvePostingJob(
+      token: 't',
+      company: 'SS-DEMO',
+      jobId: 'job-1',
+      expectedVersion: 1,
+    );
+    expect(adapter.lastRequest?.path, '/v1/posting-jobs/job-1/approve');
+    expect(adapter.lastRequest?.data, {'expectedVersion': 1});
+
+    await client.submitPostingJob(
+      token: 't',
+      company: 'SS-DEMO',
+      jobId: 'job-1',
+      expectedVersion: 2,
+    );
+    expect(adapter.lastRequest?.path, '/v1/posting-jobs/job-1/submit');
+    expect(adapter.lastRequest?.data, {'expectedVersion': 2});
+
+    await client.reconcilePostingJob(
+      token: 't',
+      company: 'SS-DEMO',
+      jobId: 'job-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/posting-jobs/job-1/reconcile');
+  });
+
+  test('dealer routes cover invites, assignments DELETE, orders, invoices, and repeat',
+      () async {
+    final adapter = _StubAdapter((_) => _jsonResponse(200, {'ok': true}));
+    final client = _makeClient(adapter);
+
+    await client.createDealerInvite(
+      token: 't',
+      company: 'SS-DEMO',
+      partyCode: 'D01',
+      subject: 'dealer-1',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/dealer/invites');
+    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.data, {
+      'partyCode': 'D01',
+      'subject': 'dealer-1',
+    });
+
+    await client.revokeDealerInvite(
+      token: 't',
+      company: 'SS-DEMO',
+      inviteId: 'inv-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/dealer/invites/inv-1/revoke');
+
+    await client.assignSalesToDealer(
+      token: 't',
+      company: 'SS-DEMO',
+      subject: 'sales-1',
+      partyCode: 'D01',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/dealer/sales-assignments');
+
+    await client.revokeSalesFromDealer(
+      token: 't',
+      company: 'SS-DEMO',
+      subject: 'sales-1',
+      party: 'D01',
+      idempotencyKey: 'k-del',
+    );
+    expect(adapter.lastRequest?.method, 'DELETE');
+    expect(adapter.lastRequest?.path, '/v1/dealer/sales-assignments');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'subject': 'sales-1',
+      'party': 'D01',
+    });
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-del');
+
+    await client.listDealerOrders(
+      token: 't',
+      company: 'SS-DEMO',
+      party: 'D01',
+    );
+    expect(adapter.lastRequest?.method, 'GET');
+    expect(adapter.lastRequest?.path, '/v1/dealer/orders');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'party': 'D01',
+    });
+
+    await client.getDealerInvoice(
+      token: 't',
+      company: 'SS-DEMO',
+      invoiceId: 'dinv-1',
+      view: 'summary',
+    );
+    expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1');
+    expect(adapter.lastRequest?.queryParameters, {
+      'company': 'SS-DEMO',
+      'view': 'summary',
+    });
+
+    await client.getDealerInvoiceExport(
+      token: 't',
+      company: 'SS-DEMO',
+      invoiceId: 'dinv-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1/export');
+
+    await client.getDealerInvoiceSlip(
+      token: 't',
+      company: 'SS-DEMO',
+      invoiceId: 'dinv-1',
+    );
+    expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1/slip');
+
+    await client.repeatDealerOrder(
+      token: 't',
+      company: 'SS-DEMO',
+      orderId: 'ord-1',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/dealer/orders/repeat');
+    expect(adapter.lastRequest?.data, {'orderId': 'ord-1'});
   });
 
   test('submitDispatch sends POST with Authorization, company, and Idempotency-Key',
@@ -107,9 +645,7 @@ void main() {
     final adapter = _StubAdapter((_) => _jsonResponse(201, {
           'dispatch': {'id': 'dsp-42', 'vehicleNo': 'MH-12-AB-1234'},
         }));
-    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
-      ..httpClientAdapter = adapter;
-    final client = DioPilotApiClient(baseUrl: 'http://localhost:3000', dio: dio);
+    final client = _makeClient(adapter);
 
     final result = await client.submitDispatch(
       token: 'fixture-owner',
@@ -154,9 +690,7 @@ void main() {
             },
           ],
         }));
-    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
-      ..httpClientAdapter = adapter;
-    final client = DioPilotApiClient(baseUrl: 'http://localhost:3000', dio: dio);
+    final client = _makeClient(adapter);
 
     final items = await client.fetchDealerCatalogue(
       token: 'fixture-owner',

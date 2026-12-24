@@ -196,6 +196,7 @@ class FakePilotApiClient implements PilotApiClient {
     required String shipToAddress,
     required String requestedDate,
     required String freightPayer,
+    String godown = 'A',
     String? idempotencyKey,
   }) {
     return Future.value('ORD-FAKE-1');

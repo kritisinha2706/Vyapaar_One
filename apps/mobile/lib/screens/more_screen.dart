@@ -27,7 +27,7 @@ class MoreScreen extends ConsumerWidget {
                     _InfoRow(
                       icon: Icons.person_outline_rounded,
                       label: 'User',
-                      value: session?.token ?? 'Signed out',
+                      value: session?.displayName ?? 'Signed out',
                     ),
                     const Divider(height: 20),
                     _InfoRow(
@@ -55,6 +55,38 @@ class MoreScreen extends ConsumerWidget {
             Card(
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.inventory_2_outlined, color: AppTokens.primary),
+                    title: const Text('Inventory'),
+                    subtitle: const Text('Godown balances (physical / reserved / damaged)'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/inventory'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.assignment_outlined, color: AppTokens.primary),
+                    title: const Text('Orders'),
+                    subtitle: const Text('Sales orders and statuses'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/orders'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_outlined, color: AppTokens.primary),
+                    title: const Text('Accounting'),
+                    subtitle: const Text('Invoices, payments & posting jobs'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/accounting'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded, color: AppTokens.primary),
+                    title: const Text('Sync status'),
+                    subtitle: const Text('Published cutoff & recent attempts'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/sync'),
+                  ),
+                  const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.local_shipping_outlined, color: AppTokens.primary),
                     title: const Text('Yard dispatch (M03)'),

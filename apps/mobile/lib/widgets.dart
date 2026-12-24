@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../models.dart';
-import '../theme.dart';
+import 'models.dart';
+import 'theme.dart';
 
 class DemoDataBadge extends StatelessWidget {
   const DemoDataBadge({super.key});

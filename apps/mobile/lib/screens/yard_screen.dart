@@ -207,7 +207,7 @@ class _YardScreenState extends State<YardScreen> {
         _draft.allocatedKg != null &&
         _draft.allocatedKg! > 0 &&
         !_isExcessBlocked &&
-        _unallocatedKg >= 0;
+        _unallocatedKg == 0;
   }
 
   @override

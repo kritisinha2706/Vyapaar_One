@@ -15,7 +15,27 @@ class PartiesScreen extends ConsumerStatefulWidget {
 
 class _PartiesScreenState extends ConsumerState<PartiesScreen> {
   static const String _defaultParty = 'D01';
+  late final TextEditingController _partyController;
+  String _partyCode = _defaultParty;
   AgingFilter _selectedFilter = AgingFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    _partyController = TextEditingController(text: _defaultParty);
+  }
+
+  @override
+  void dispose() {
+    _partyController.dispose();
+    super.dispose();
+  }
+
+  void _applyPartyCode() {
+    final next = _partyController.text.trim();
+    if (next.isEmpty || next == _partyCode) return;
+    setState(() => _partyCode = next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +46,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       epoch: session.epoch,
       token: session.token,
       company: session.company,
-      party: _defaultParty,
+      party: _partyCode,
     );
     final billsAsync = ref.watch(openBillsProvider(scope));
     final meta = billsAsync.asData?.value.meta;
@@ -61,9 +81,33 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Party $_defaultParty · ${session.company}',
+                          'Party $_partyCode · ${session.company}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('party-code-input'),
+                          controller: _partyController,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _applyPartyCode(),
+                          decoration: const InputDecoration(
+                            labelText: 'Party code',
+                            hintText: 'e.g. D01',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        key: const Key('party-code-apply'),
+                        onPressed: _applyPartyCode,
+                        child: const Text('Load'),
                       ),
                     ],
                   ),

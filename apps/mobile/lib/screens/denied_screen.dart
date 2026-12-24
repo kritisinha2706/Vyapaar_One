@@ -35,7 +35,7 @@ class DeniedScreen extends ConsumerWidget {
                 Text(
                   session == null
                       ? 'You do not have access to this workspace.'
-                      : '${session.token} (${session.role}) is not authorized to open the Owner pilot app. Only OWNER and ACCOUNTANT roles are permitted.',
+                      : '${session.displayName} (${session.role}) is not authorized to open the Owner pilot app. Only OWNER and ACCOUNTANT roles are permitted.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppTokens.muted, fontSize: 14),
                 ),
