@@ -8,7 +8,7 @@ This guide covers environment setup, local run commands, staging/production safe
 
 ## 1. Environment Variables
 
-### Backend API (`/.env`, copy from `.env.example`)
+### Backend API (`apps/api/.env`, copy from `.env.example`)
 
 | Variable | Local dev / test | Production | Purpose |
 |---|---|---|---|
@@ -16,7 +16,10 @@ This guide covers environment setup, local run commands, staging/production safe
 | `PORT` | `3000` | `3000` (or host-assigned) | HTTP listen port. |
 | `DATABASE_URL` | `postgresql://postgres:<PASS>@localhost:5432/vyapaar_dev` | Managed Postgres URL (TLS) | Required in production. Never commit or log. |
 | `TEST_DATABASE_URL` | `postgresql://postgres:<PASS>@localhost:5432/vyapaar_test` | Not used | Dedicated disposable DB for `pg.integration.test.js`. |
-| `AUTH_MODE` | `fixture` | `verified` | Use a real JWT/OIDC verifier (e.g. Supabase Auth) in production. |
+| `AUTH_MODE` | `fixture` | `verified` | Uses `createNeonTokenVerifier` (`NEON_AUTH_JWKS_URL`) in production. |
+| `NEON_AUTH_BASE_URL` | Neon Auth URL | Production branch Auth URL | Expected JWT issuer (`iss`) for Neon Managed Better Auth. |
+| `NEON_AUTH_JWKS_URL` | `<NEON_AUTH_BASE_URL>/.well-known/jwks.json` | Production branch JWKS URL | EdDSA public keys used by `createNeonTokenVerifier` when `AUTH_MODE=verified`. |
+| `ALLOWED_ORIGINS` | *(optional; localhost auto-allowed)* | `https://app.example.com` | Comma-separated HTTPS web origins allowed by CORS in production. |
 | `IMPORT_MODE` | `fixture` | `disabled` → `approved_reader` | Keep `disabled` until Phase 0 discovery confirms the Tally backup & reports. |
 | `POSTING_ENABLED` | `false` | `false` | Keep `false` until separate written approval after backup reconciliation. |
 | `STALE_AFTER_SECONDS` | `900` | Agreed SLA (positive int) | Marks dashboard stale when `now - cutoff > threshold`. |
@@ -28,6 +31,7 @@ This guide covers environment setup, local run commands, staging/production safe
 | Variable | Local | Production |
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:3000` | HTTPS API origin (e.g. `https://api.example.com`) |
+| `VITE_NEON_AUTH_URL` | Neon Auth URL (`NEON_AUTH_BASE_URL`) | Production branch Neon Auth URL |
 
 ### Mobile App (`apps/mobile`, passed at build/run time)
 
@@ -48,7 +52,7 @@ Copy-Item apps/web/.env.example apps/web/.env
 npm install
 npm --prefix apps/web install
 
-# 3. Apply PostgreSQL migrations (0001–0003) and seed synthetic dev data
+# 3. Apply PostgreSQL migrations (0001–0004) and seed synthetic dev data
 npm run db:migrate
 npm run db:seed
 
@@ -89,16 +93,18 @@ Health checks:
    - [ ] Phase 0 discovery completed on an **isolated TallyPrime backup company** ([Tally.md](Tally.md)).
    - [ ] Commercial policies signed off in [Memory.md](Memory.md) (stock deduction timing, price lock, excess weight variance, credit/tax rules, damage write-off).
    - [ ] Replace `503` PostgreSQL repo skeletons (`createPgOpsRepo`, `createPgFinanceRepo`, `createDealerAccessStore`) with real SQL implementations and run concurrency tests against Postgres.
-   - [ ] Replace `AUTH_MODE=fixture` with `AUTH_MODE=verified` (real `tokenVerifier`, e.g. Supabase Auth).
+   - [ ] Switch `AUTH_MODE=fixture` to `AUTH_MODE=verified` with `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` set (`createNeonTokenVerifier` is wired in `apps/api/src/index.js`).
+   - [ ] Register production web origin in Neon Auth (`neon neon-auth domain add https://<web-domain>`), configure custom SMTP in Neon, and provision `users` (`auth_subject`) + `memberships` rows for authorized users.
    - [ ] Configure private `STORAGE_BUCKET` with expiring access links for slips/proofs.
 2. **Database & API:**
    - Provision managed PostgreSQL with automated backups and TLS.
-   - Set production secrets in host secret manager (never commit `.env`).
+   - Set production secrets in host secret manager (never commit `.env`), including `ALLOWED_ORIGINS=https://<web-domain>`.
    - Run `npm run db:migrate` (do **not** run `db:seed` in production).
    - Verify startup rejects `AUTH_MODE=fixture` / `IMPORT_MODE=fixture`.
    - Start with `IMPORT_MODE=disabled`, `POSTING_ENABLED=false`, then enable `IMPORT_MODE=approved_reader` for the **read-only backup-company pilot**.
 3. **Web (`apps/web`):**
-   - Build static bundle with `VITE_API_BASE_URL=https://<api-domain> npm --prefix apps/web run build`.
+   - Build static bundle with `VITE_API_BASE_URL=https://<api-domain>` and `VITE_NEON_AUTH_URL=<production-neon-auth-url>`:
+     `npm --prefix apps/web run build`
    - Deploy `apps/web/dist` to static hosting (HTTPS, SPA routing).
 4. **Mobile (`apps/mobile`):**
    - Build release APK/AAB with `flutter build appbundle --dart-define=API_BASE_URL=https://<api-domain>`.
