@@ -20,7 +20,7 @@ export function AuthPanel({ onAuthChange }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(Boolean(authClient));
   const [submitting, setSubmitting] = useState(false);
-  const [mode, setMode] = useState('signup');
+  const [mode, setMode] = useState('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,6 +47,35 @@ export function AuthPanel({ onAuthChange }) {
       active = false;
     };
   }, [onAuthChange]);
+
+  useEffect(() => {
+    if (!authClient || !session?.user) return;
+    let active = true;
+    const refreshSession = () => {
+      fetchSessionWithToken()
+        .then((authState) => {
+          if (!active) return;
+          setSession(authState);
+          onAuthChange?.(authState);
+        })
+        .catch(() => {
+          // Keep existing state on transient refresh failure; next tick/focus will retry.
+        });
+    };
+
+    const intervalId = setInterval(refreshSession, 10 * 60 * 1000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSession();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [session?.user, onAuthChange]);
 
   if (!authClient) {
     return null;

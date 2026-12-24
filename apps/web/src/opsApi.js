@@ -1,5 +1,9 @@
 import { requestJson } from './api.js';
 
+function companyQs(company) {
+  return new URLSearchParams({ company }).toString();
+}
+
 export function fetchInventoryBalances({ token, company, godown, sku, signal }) {
   const qs = new URLSearchParams({ company });
   if (godown && godown.trim()) qs.set('godown', godown.trim());
@@ -8,7 +12,7 @@ export function fetchInventoryBalances({ token, company, godown, sku, signal }) 
 }
 
 export function runRebuildCheck({ token, company, idempotencyKey, signal }) {
-  return requestJson('/v1/inventory/rebuild-check', {
+  return requestJson(`/v1/inventory/rebuild-check?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company },
@@ -18,7 +22,7 @@ export function runRebuildCheck({ token, company, idempotencyKey, signal }) {
 }
 
 export function recordOpeningStock({ token, company, payload, idempotencyKey, signal }) {
-  return requestJson('/v1/inventory/opening', {
+  return requestJson(`/v1/inventory/opening?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company, ...payload },
@@ -28,7 +32,7 @@ export function recordOpeningStock({ token, company, payload, idempotencyKey, si
 }
 
 export function createPurchaseOrder({ token, company, payload, idempotencyKey, signal }) {
-  return requestJson('/v1/purchase-orders', {
+  return requestJson(`/v1/purchase-orders?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company, ...payload },
@@ -39,7 +43,7 @@ export function createPurchaseOrder({ token, company, payload, idempotencyKey, s
 
 export function receivePurchaseOrder({ token, company, poId, payload, idempotencyKey, signal }) {
   const safeId = encodeURIComponent(String(poId).trim());
-  return requestJson(`/v1/purchase-orders/${safeId}/receipts`, {
+  return requestJson(`/v1/purchase-orders/${safeId}/receipts?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company, ...payload },
@@ -54,7 +58,7 @@ export function fetchOrders({ token, company, signal }) {
 }
 
 export function createOrder({ token, company, payload, idempotencyKey, signal }) {
-  return requestJson('/v1/orders', {
+  return requestJson(`/v1/orders?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company, ...payload },
@@ -65,7 +69,7 @@ export function createOrder({ token, company, payload, idempotencyKey, signal })
 
 export function submitOrder({ token, company, orderId, expectedVersion, idempotencyKey, signal }) {
   const safeId = encodeURIComponent(String(orderId).trim());
-  return requestJson(`/v1/orders/${safeId}/submit`, {
+  return requestJson(`/v1/orders/${safeId}/submit?${companyQs(company)}`, {
     method: 'POST',
     token,
     body: { company, expectedVersion },
@@ -86,9 +90,9 @@ export function approveOrder({
   const safeId = encodeURIComponent(String(orderId).trim());
   const body = { company, expectedVersion };
   if (exceptionReason && exceptionReason.trim()) {
-    body.exceptionReason = exceptionReason.trim();
+    body.exceptionDecision = { reason: exceptionReason.trim() };
   }
-  return requestJson(`/v1/orders/${safeId}/approve`, {
+  return requestJson(`/v1/orders/${safeId}/approve?${companyQs(company)}`, {
     method: 'POST',
     token,
     body,
@@ -111,7 +115,7 @@ export function cancelOrderRemainder({
   if (reason && reason.trim()) {
     body.reason = reason.trim();
   }
-  return requestJson(`/v1/orders/${safeId}/cancel-remainder`, {
+  return requestJson(`/v1/orders/${safeId}/cancel-remainder?${companyQs(company)}`, {
     method: 'POST',
     token,
     body,

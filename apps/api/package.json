@@ -7,15 +7,20 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "postinstall": "prisma generate",
     "test": "node --test test/*.test.js",
     "db:migrate": "node src/db/migrate.js",
     "db:seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "@vyapaar/contracts": "*",
     "@vyapaar/domain": "*",
     "express": "^5.1.0",
     "jose": "^6.3.1",
     "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
   }
 }

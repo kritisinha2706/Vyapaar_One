@@ -19,16 +19,16 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
 
   return {
     async listTrips({ companyId, orderId, status }) {
-      const items = financeRepo.listTrips({ companyId, orderId, status });
+      const items = await financeRepo.listTrips({ companyId, orderId, status });
       return { items };
     },
 
     async getTrip({ companyId, tripId }) {
-      const trip = financeRepo.getTrip(companyId, tripId);
+      const trip = await financeRepo.getTrip(companyId, tripId);
       if (!trip) {
         throw new AppError(404, 'NOT_FOUND', 'Dispatch trip not found.');
       }
-      const deliveries = financeRepo.listDeliveries({ companyId, tripId });
+      const deliveries = await financeRepo.listDeliveries({ companyId, tripId });
       return { trip, deliveries };
     },
 
@@ -107,7 +107,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
         let digest = null;
         if (idempotencyKey) {
           digest = payloadDigest(canonicalPayload);
-          const existing = financeRepo.getIdempotency(companyId, actorRef, 'dispatch.record', idempotencyKey);
+          const existing = await financeRepo.getIdempotency(companyId, actorRef, 'dispatch.record', idempotencyKey);
           if (existing) {
             if (existing.digest !== digest) {
               throw new AppError(409, 'KEY_REUSED', 'Idempotency-Key already used with a different payload.');
@@ -124,7 +124,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
           const orderMap = new Map();
           for (const l of parsedLines) {
             if (l.orderId && !orderMap.has(l.orderId)) {
-              const ord = opsRepo.getOrder(companyId, l.orderId);
+              const ord = await opsRepo.getOrder(companyId, l.orderId);
               if (!ord) {
                 throw new AppError(404, 'NOT_FOUND', `Order '${l.orderId}' not found.`);
               }
@@ -191,7 +191,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
           // Ensure physical sellable stock is sufficient.
           for (const [sKey, qtyBig] of stockDemand.entries()) {
             const [g, sku] = sKey.split('\0');
-            const bal = opsRepo.getBalance(companyId, g, sku);
+            const bal = await opsRepo.getBalance(companyId, g, sku);
             const sellable = parseDecimal(bal.sellable, QTY_SCALE);
             if (sellable < qtyBig) {
               throw new AppError(
@@ -210,7 +210,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
 
           for (const l of parsedLines) {
             leg += 1;
-            const bal = opsRepo.getBalance(companyId, l.resolvedGodown, l.sku);
+            const bal = await opsRepo.getBalance(companyId, l.resolvedGodown, l.sku);
             let reservedToConsume = 0n;
 
             if (l.orderId) {
@@ -229,13 +229,13 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
             const nextReservedRaw = parseDecimal(bal.reserved, QTY_SCALE) - reservedToConsume;
             const nextReserved = nextReservedRaw < 0n ? 0n : nextReservedRaw;
 
-            opsRepo.setBalance({
+            await opsRepo.setBalance({
               ...bal,
               sellable: fmtQty(nextSellable),
               reserved: fmtQty(nextReserved),
             });
 
-            const mov = opsRepo.appendMovement({
+            const mov = await opsRepo.appendMovement({
               companyId,
               godown: l.resolvedGodown,
               sku: l.sku,
@@ -267,14 +267,14 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
 
           // Persist updated order versions.
           for (const ord of orderMap.values()) {
-            opsRepo.saveOrder({
+            await opsRepo.saveOrder({
               ...ord,
               version: ord.version + 1,
               updatedAt: now,
             });
           }
 
-          const trip = financeRepo.saveTrip({
+          const trip = await financeRepo.saveTrip({
             id: financeRepo.nextId('trp'),
             companyId,
             orderId: orderId ?? parsedLines[0].orderId ?? null,
@@ -297,7 +297,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
         const result = await opsRepo.withCompanyLock(companyId, execute);
 
         if (idempotencyKey) {
-          financeRepo.saveIdempotency(companyId, actorRef, 'dispatch.record', idempotencyKey, {
+          await financeRepo.saveIdempotency(companyId, actorRef, 'dispatch.record', idempotencyKey, {
             digest,
             status: 201,
             body: result,
@@ -314,7 +314,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
       }
 
       return financeRepo.withCompanyLock(companyId, async () => {
-        const trip = financeRepo.getTrip(companyId, tripId);
+        const trip = await financeRepo.getTrip(companyId, tripId);
         if (!trip) {
           throw new AppError(404, 'NOT_FOUND', 'Dispatch trip not found.');
         }
@@ -369,7 +369,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
 
         const now = nowIso();
         // T22: NEVER automatically increase physical stock on dispute.
-        const delivery = financeRepo.saveDelivery({
+        const delivery = await financeRepo.saveDelivery({
           id: financeRepo.nextId('del'),
           companyId,
           tripId,
@@ -385,7 +385,7 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
             ? 'DELIVERED'
             : 'PARTIALLY_DELIVERED';
 
-        const updatedTrip = financeRepo.saveTrip({
+        const updatedTrip = await financeRepo.saveTrip({
           ...trip,
           status: nextStatus,
           version: trip.version + 1,

@@ -206,44 +206,4 @@ export function createMemoryFinanceRepo() {
   };
 }
 
-function unavailable(method) {
-  return async function pgFinanceUnavailable() {
-    // Requires live PostgreSQL schema verification for migration 0003_accounting_and_reliability.
-    throw new AppError(
-      503,
-      'DEPENDENCY_UNAVAILABLE',
-      `PostgreSQL finance repo method '${method}' requires live schema verification (0003_accounting_and_reliability).`
-    );
-  };
-}
-
-// Skeleton PostgreSQL finance repository mirroring createMemoryFinanceRepo().
-// All methods currently throw 503 until migration 0003_accounting_and_reliability is verified live.
-export function createPgFinanceRepo(_pool) {
-  return {
-    nextId: () => {
-      throw new AppError(
-        503,
-        'DEPENDENCY_UNAVAILABLE',
-        'PostgreSQL finance repo requires live schema verification (0003_accounting_and_reliability).'
-      );
-    },
-    withCompanyLock: unavailable('withCompanyLock'),
-    saveTrip: unavailable('saveTrip'),
-    getTrip: unavailable('getTrip'),
-    listTrips: unavailable('listTrips'),
-    saveDelivery: unavailable('saveDelivery'),
-    listDeliveries: unavailable('listDeliveries'),
-    saveInvoice: unavailable('saveInvoice'),
-    getInvoice: unavailable('getInvoice'),
-    listInvoices: unavailable('listInvoices'),
-    savePayment: unavailable('savePayment'),
-    getPayment: unavailable('getPayment'),
-    listPayments: unavailable('listPayments'),
-    savePostingJob: unavailable('savePostingJob'),
-    getPostingJob: unavailable('getPostingJob'),
-    listPostingJobs: unavailable('listPostingJobs'),
-    getIdempotency: unavailable('getIdempotency'),
-    saveIdempotency: unavailable('saveIdempotency'),
-  };
-}
+export { createPgFinanceRepo } from './pgFinanceRepo.js';

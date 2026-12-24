@@ -184,7 +184,7 @@ async function resolveActor(req, identityRepo, dealerStore, companyCode) {
     throw new AppError(403, 'FORBIDDEN', 'Role is not permitted for dealer endpoints.');
   }
 
-  const binding = dealerStore.getDealerBinding(companyId, subject);
+  const binding = await dealerStore.getDealerBinding(companyId, subject);
   if (!binding || !binding.active) {
     throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested company.');
   }
@@ -198,7 +198,7 @@ function assertAdmin(actor) {
   }
 }
 
-function assertPartyAccess(actor, dealerStore, partyCode) {
+async function assertPartyAccess(actor, dealerStore, partyCode) {
   if (ADMIN_ROLES.has(actor.role)) return;
   if (actor.role === 'DEALER') {
     if (actor.partyCode !== partyCode) {
@@ -207,7 +207,7 @@ function assertPartyAccess(actor, dealerStore, partyCode) {
     return;
   }
   if (actor.role === 'SALES') {
-    if (!dealerStore.isSalesAssigned(actor.companyId, actor.subject, partyCode)) {
+    if (!await dealerStore.isSalesAssigned(actor.companyId, actor.subject, partyCode)) {
       throw new AppError(403, 'FORBIDDEN', 'Access denied.');
     }
     return;
@@ -241,7 +241,7 @@ export function createDealerRouter({
       const partyCode = requireText(req.body?.partyCode, 'partyCode');
       requireActiveParty(actor.companyCtx, partyCode);
 
-      const invite = dealerStore.createInvite({
+      const invite = await dealerStore.createInvite({
         companyId: actor.companyId,
         partyCode,
         subject: req.body?.subject ?? null,
@@ -260,7 +260,7 @@ export function createDealerRouter({
       const actor = await resolveActor(req, identityRepo, dealerStore, companyCode);
       assertAdmin(actor);
 
-      const invite = dealerStore.revokeInvite({
+      const invite = await dealerStore.revokeInvite({
         companyId: actor.companyId,
         inviteId: req.params.id,
         revokedBy: actor.subject,
@@ -285,7 +285,7 @@ export function createDealerRouter({
       const partyCode = requireText(req.body?.partyCode, 'partyCode');
       requireActiveParty(actor.companyCtx, partyCode);
 
-      const assignment = dealerStore.assignSales({
+      const assignment = await dealerStore.assignSales({
         companyId: actor.companyId,
         subject,
         partyCode,
@@ -307,7 +307,7 @@ export function createDealerRouter({
       const subject = requireText(req.query?.subject, 'subject');
       const partyCode = requireText(req.query?.party, 'party');
 
-      const result = dealerStore.revokeSales({
+      const result = await dealerStore.revokeSales({
         companyId: actor.companyId,
         subject,
         partyCode,
@@ -370,7 +370,7 @@ export function createDealerRouter({
       }
 
       if (actor.role === 'SALES') {
-        const assigned = dealerStore.getAssignedParties(actor.companyId, actor.subject);
+        const assigned = await dealerStore.getAssignedParties(actor.companyId, actor.subject);
         if (requestedParty) {
           if (!assigned.has(requestedParty)) {
             throw new AppError(403, 'FORBIDDEN', 'Access denied.');
@@ -407,13 +407,13 @@ export function createDealerRouter({
       const companyCode = requireCompanyQuery(req);
       const actor = await resolveActor(req, identityRepo, dealerStore, companyCode);
 
-      const invoice = dealerStore.getInvoice(actor.companyId, req.params.id);
+      const invoice = await dealerStore.getInvoice(actor.companyId, req.params.id);
       if (!invoice) {
         throw new AppError(404, 'NOT_FOUND', 'Invoice not found.');
       }
 
       // T28: Strictly enforce dealer/sales ownership without disclosing any private metadata.
-      assertPartyAccess(actor, dealerStore, invoice.partyCode);
+      await assertPartyAccess(actor, dealerStore, invoice.partyCode);
 
       if (view === 'export') {
         res.status(200).json({
@@ -457,7 +457,7 @@ export function createDealerRouter({
       if (!prior) {
         throw new AppError(404, 'NOT_FOUND', 'Order not found.');
       }
-      assertPartyAccess(actor, dealerStore, prior.partyCode);
+      await assertPartyAccess(actor, dealerStore, prior.partyCode);
 
       const lines = [];
       const changedLines = [];

@@ -24,7 +24,7 @@ export function createAccountingService({
   return {
     // --- Invoices ---
     async listInvoices({ companyId, partyCode, status }) {
-      return { items: financeRepo.listInvoices({ companyId, partyCode, status }) };
+      return { items: await financeRepo.listInvoices({ companyId, partyCode, status }) };
     },
 
     async createInvoice({ companyId, partyCode, invoiceNo, lines, actorRef }) {
@@ -63,7 +63,7 @@ export function createAccountingService({
 
       return financeRepo.withCompanyLock(companyId, async () => {
         const now = nowIso();
-        const invoice = financeRepo.saveInvoice({
+        const invoice = await financeRepo.saveInvoice({
           id: financeRepo.nextId('inv'),
           companyId,
           partyCode: party,
@@ -90,11 +90,11 @@ export function createAccountingService({
       const qtyBig = parseQty(qty, 'qty');
 
       return financeRepo.withCompanyLock(companyId, async () => {
-        const invoice = financeRepo.getInvoice(companyId, invoiceId);
+        const invoice = await financeRepo.getInvoice(companyId, invoiceId);
         if (!invoice) {
           throw new AppError(404, 'NOT_FOUND', 'Invoice not found.');
         }
-        const trip = financeRepo.getTrip(companyId, tId);
+        const trip = await financeRepo.getTrip(companyId, tId);
         if (!trip) {
           throw new AppError(404, 'NOT_FOUND', 'Dispatch trip not found.');
         }
@@ -116,7 +116,7 @@ export function createAccountingService({
         const now = nowIso();
         dl.invoicedQty = fmtQty(alreadyInvoiced + qtyBig);
 
-        const updatedTrip = financeRepo.saveTrip({
+        const updatedTrip = await financeRepo.saveTrip({
           ...trip,
           version: trip.version + 1,
         });
@@ -131,7 +131,7 @@ export function createAccountingService({
           linkedAt: now,
         };
 
-        const updatedInvoice = financeRepo.saveInvoice({
+        const updatedInvoice = await financeRepo.saveInvoice({
           ...invoice,
           links: [...invoice.links, link],
           version: invoice.version + 1,
@@ -144,7 +144,7 @@ export function createAccountingService({
 
     // --- Payments ---
     async listPayments({ companyId, partyCode }) {
-      return { items: financeRepo.listPayments({ companyId, partyCode }) };
+      return { items: await financeRepo.listPayments({ companyId, partyCode }) };
     },
 
     async recordPayment({ companyId, partyCode, amount, reference = null, mode = 'BANK', actorRef, idempotencyKey }) {
@@ -156,7 +156,7 @@ export function createAccountingService({
         let digest = null;
         if (idempotencyKey) {
           digest = payloadDigest(payload);
-          const existing = financeRepo.getIdempotency(companyId, actorRef, 'payment.record', idempotencyKey);
+          const existing = await financeRepo.getIdempotency(companyId, actorRef, 'payment.record', idempotencyKey);
           if (existing) {
             if (existing.digest !== digest) {
               throw new AppError(409, 'KEY_REUSED', 'Idempotency-Key already used with a different payload.');
@@ -166,7 +166,7 @@ export function createAccountingService({
         }
 
         const now = nowIso();
-        const payment = financeRepo.savePayment({
+        const payment = await financeRepo.savePayment({
           id: financeRepo.nextId('pay'),
           companyId,
           partyCode: party,
@@ -183,7 +183,7 @@ export function createAccountingService({
 
         const result = { payment };
         if (idempotencyKey) {
-          financeRepo.saveIdempotency(companyId, actorRef, 'payment.record', idempotencyKey, {
+          await financeRepo.saveIdempotency(companyId, actorRef, 'payment.record', idempotencyKey, {
             digest,
             status: 201,
             body: result,
@@ -199,7 +199,7 @@ export function createAccountingService({
       const invId = requireText(invoiceId, 'invoiceId');
 
       return financeRepo.withCompanyLock(companyId, async () => {
-        const payment = financeRepo.getPayment(companyId, paymentId);
+        const payment = await financeRepo.getPayment(companyId, paymentId);
         if (!payment) {
           throw new AppError(404, 'NOT_FOUND', 'Payment not found.');
         }
@@ -212,7 +212,7 @@ export function createAccountingService({
           }
         }
 
-        const invoice = financeRepo.getInvoice(companyId, invId);
+        const invoice = await financeRepo.getInvoice(companyId, invId);
         if (!invoice) {
           throw new AppError(404, 'NOT_FOUND', 'Invoice not found.');
         }
@@ -247,7 +247,7 @@ export function createAccountingService({
           allocatedAt: now,
         };
 
-        const updatedPayment = financeRepo.savePayment({
+        const updatedPayment = await financeRepo.savePayment({
           ...payment,
           allocatedAmount: fmtMoney(nextPayAllocated),
           unappliedAmount: fmtMoney(nextPayUnapplied),
@@ -258,7 +258,7 @@ export function createAccountingService({
         const nextInvAllocated = parseDecimal(invoice.allocatedAmount, MONEY_SCALE) + amtBig;
         const nextInvOutstanding = outstanding - amtBig;
 
-        const updatedInvoice = financeRepo.saveInvoice({
+        const updatedInvoice = await financeRepo.saveInvoice({
           ...invoice,
           allocatedAmount: fmtMoney(nextInvAllocated),
           outstandingAmount: fmtMoney(nextInvOutstanding),
@@ -273,7 +273,7 @@ export function createAccountingService({
 
     // --- Controlled Posting (S10) ---
     async listPostingJobs({ companyId, state }) {
-      return { items: financeRepo.listPostingJobs({ companyId, state }) };
+      return { items: await financeRepo.listPostingJobs({ companyId, state }) };
     },
 
     async preparePostingJob({
@@ -307,7 +307,7 @@ export function createAccountingService({
             ? correlationRef.trim()
             : financeRepo.nextId('corr');
 
-        const job = financeRepo.savePostingJob({
+        const job = await financeRepo.savePostingJob({
           id: financeRepo.nextId('pjob'),
           companyId,
           voucherType: vType,
@@ -338,7 +338,7 @@ export function createAccountingService({
     // T27: Maker-checker enforcement — preparedBy cannot approve own posting job.
     async approvePostingJob({ companyId, jobId, expectedVersion, actorRef }) {
       return financeRepo.withCompanyLock(companyId, async () => {
-        const job = financeRepo.getPostingJob(companyId, jobId);
+        const job = await financeRepo.getPostingJob(companyId, jobId);
         if (!job) {
           throw new AppError(404, 'NOT_FOUND', 'Posting job not found.');
         }
@@ -361,7 +361,7 @@ export function createAccountingService({
           );
         }
 
-        const updated = financeRepo.savePostingJob({
+        const updated = await financeRepo.savePostingJob({
           ...job,
           state: 'reviewed',
           approvedBy: actorRef,
@@ -383,7 +383,7 @@ export function createAccountingService({
       }
 
       const submittedJob = await financeRepo.withCompanyLock(companyId, async () => {
-        const job = financeRepo.getPostingJob(companyId, jobId);
+        const job = await financeRepo.getPostingJob(companyId, jobId);
         if (!job) {
           throw new AppError(404, 'NOT_FOUND', 'Posting job not found.');
         }
@@ -424,8 +424,8 @@ export function createAccountingService({
         });
 
         return financeRepo.withCompanyLock(companyId, async () => {
-          const latest = financeRepo.getPostingJob(companyId, jobId);
-          const updated = financeRepo.savePostingJob({
+          const latest = await financeRepo.getPostingJob(companyId, jobId);
+          const updated = await financeRepo.savePostingJob({
             ...latest,
             state: 'confirmed',
             confirmedRef: outcome?.confirmedRef ?? submittedJob.correlationRef,
@@ -437,8 +437,8 @@ export function createAccountingService({
         });
       } catch (err) {
         return financeRepo.withCompanyLock(companyId, async () => {
-          const latest = financeRepo.getPostingJob(companyId, jobId);
-          const updated = financeRepo.savePostingJob({
+          const latest = await financeRepo.getPostingJob(companyId, jobId);
+          const updated = await financeRepo.savePostingJob({
             ...latest,
             state: 'unknown',
             lastError: err?.message ?? 'Transport failure during posting submit.',
@@ -456,7 +456,7 @@ export function createAccountingService({
       }
 
       const job = await financeRepo.withCompanyLock(companyId, async () => {
-        const current = financeRepo.getPostingJob(companyId, jobId);
+        const current = await financeRepo.getPostingJob(companyId, jobId);
         if (!current) {
           throw new AppError(404, 'NOT_FOUND', 'Posting job not found.');
         }
@@ -474,7 +474,7 @@ export function createAccountingService({
       const list = Array.isArray(candidates) ? candidates : [];
 
       return financeRepo.withCompanyLock(companyId, async () => {
-        const latest = financeRepo.getPostingJob(companyId, jobId);
+        const latest = await financeRepo.getPostingJob(companyId, jobId);
         const now = nowIso();
 
         if (list.length === 0) {
@@ -483,7 +483,7 @@ export function createAccountingService({
         }
 
         if (list.length > 1) {
-          const updated = financeRepo.savePostingJob({
+          const updated = await financeRepo.savePostingJob({
             ...latest,
             state: 'conflict',
             conflictReason: `Found ${list.length} candidate vouchers for correlation '${latest.correlationRef}'.`,
@@ -506,7 +506,7 @@ export function createAccountingService({
         const typeOk = !match.voucherType || match.voucherType === latest.voucherType;
 
         if (!partyOk || !amountOk || !typeOk) {
-          const updated = financeRepo.savePostingJob({
+          const updated = await financeRepo.savePostingJob({
             ...latest,
             state: 'conflict',
             conflictReason: 'Single candidate voucher does not match party, amount, or voucher type.',
@@ -518,7 +518,7 @@ export function createAccountingService({
           return { postingJob: updated, outcome: 'conflict', matchCount: 1 };
         }
 
-        const updated = financeRepo.savePostingJob({
+        const updated = await financeRepo.savePostingJob({
           ...latest,
           state: 'confirmed',
           confirmedRef: match.ref ?? match.confirmedRef ?? latest.correlationRef,

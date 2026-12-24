@@ -17,7 +17,7 @@ function runIdempotent(opsRepo, { companyId, actorRef, operation, idempotencyKey
   return opsRepo.withCompanyLock(companyId, async () => {
     if (idempotencyKey) {
       const digest = canonicalDigest(payload);
-      const existing = opsRepo.getIdempotency(companyId, actorRef, operation, idempotencyKey);
+      const existing = await opsRepo.getIdempotency(companyId, actorRef, operation, idempotencyKey);
       if (existing) {
         if (existing.digest !== digest) {
           throw new AppError(409, 'KEY_REUSED', 'Idempotency-Key already used with a different payload.');
@@ -25,7 +25,7 @@ function runIdempotent(opsRepo, { companyId, actorRef, operation, idempotencyKey
         return { ...existing.body, replayed: true };
       }
       const result = await fn();
-      opsRepo.saveIdempotency(companyId, actorRef, operation, idempotencyKey, {
+      await opsRepo.saveIdempotency(companyId, actorRef, operation, idempotencyKey, {
         digest,
         status: 200,
         body: result,
@@ -36,8 +36,8 @@ function runIdempotent(opsRepo, { companyId, actorRef, operation, idempotencyKey
   });
 }
 
-function computePartyExposureBig(opsRepo, companyId, partyCode) {
-  const orders = opsRepo.listOrders({ companyId, partyCode });
+async function computePartyExposureBig(opsRepo, companyId, partyCode) {
+  const orders = await opsRepo.listOrders({ companyId, partyCode });
   let total = 0n;
   for (const o of orders) {
     if (o.status === 'APPROVED' || o.status === 'PARTIALLY_CANCELLED') {
@@ -52,11 +52,11 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
 
   return {
     async listOrders({ companyId, partyCode, status }) {
-      return { items: opsRepo.listOrders({ companyId, partyCode, status }) };
+      return { items: await opsRepo.listOrders({ companyId, partyCode, status }) };
     },
 
     async getOrder({ companyId, orderId }) {
-      const order = opsRepo.getOrder(companyId, orderId);
+      const order = await opsRepo.getOrder(companyId, orderId);
       if (!order) {
         throw new AppError(404, 'NOT_FOUND', 'Order not found.');
       }
@@ -67,9 +67,9 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
       const s = requireText(sku, 'sku');
       const r = parseMoney(rate, 'rate');
       return opsRepo.withCompanyLock(companyId, async () => {
-        const current = opsRepo.getPrice(companyId, s);
+        const current = await opsRepo.getPrice(companyId, s);
         const version = current ? current.version + 1 : 1;
-        const price = opsRepo.setPrice({
+        const price = await opsRepo.setPrice({
           companyId,
           sku: s,
           rate: fmtMoney(r),
@@ -86,7 +86,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
       const party = requireText(partyCode, 'partyCode');
       const limit = parseMoney(creditLimit, 'creditLimit', { allowZero: true });
       return opsRepo.withCompanyLock(companyId, async () => {
-        const terms = opsRepo.setDealerTerms({
+        const terms = await opsRepo.setDealerTerms({
           companyId,
           partyCode: party,
           creditLimit: fmtMoney(limit),
@@ -116,7 +116,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           for (const raw of lines) {
             const sku = requireText(raw?.sku, 'line.sku');
             const qtyBig = parseQty(raw?.qty, 'line.qty');
-            const price = opsRepo.getPrice(companyId, sku);
+            const price = await opsRepo.getPrice(companyId, sku);
             if (!price) {
               throw new AppError(404, 'PRICE_NOT_FOUND', `No active price found for SKU '${sku}'.`);
             }
@@ -139,7 +139,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           }
 
           const now = nowIso();
-          const order = opsRepo.saveOrder({
+          const order = await opsRepo.saveOrder({
             id: opsRepo.nextId('ord'),
             companyId,
             partyCode: party,
@@ -178,7 +178,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
         opsRepo,
         { companyId, actorRef, operation: 'order.submit', idempotencyKey, payload },
         async () => {
-          const order = opsRepo.getOrder(companyId, orderId);
+          const order = await opsRepo.getOrder(companyId, orderId);
           if (!order) {
             throw new AppError(404, 'NOT_FOUND', 'Order not found.');
           }
@@ -191,7 +191,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
 
           // T18: Reject stale quote before any commitment.
           for (const line of order.lines) {
-            const current = opsRepo.getPrice(companyId, line.sku);
+            const current = await opsRepo.getPrice(companyId, line.sku);
             if (!current || current.version !== line.priceVersion) {
               throw new AppError(
                 409,
@@ -202,7 +202,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           }
 
           const now = nowIso();
-          const updated = opsRepo.saveOrder({
+          const updated = await opsRepo.saveOrder({
             ...order,
             status: 'SUBMITTED',
             version: order.version + 1,
@@ -234,7 +234,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
         opsRepo,
         { companyId, actorRef, operation: 'order.approve', idempotencyKey, payload },
         async () => {
-          const order = opsRepo.getOrder(companyId, orderId);
+          const order = await opsRepo.getOrder(companyId, orderId);
           if (!order) {
             throw new AppError(404, 'NOT_FOUND', 'Order not found.');
           }
@@ -253,7 +253,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           }
 
           for (const [sku, needed] of demandBySku.entries()) {
-            const bal = opsRepo.getBalance(companyId, order.godown, sku);
+            const bal = await opsRepo.getBalance(companyId, order.godown, sku);
             const available = parseDecimal(bal.sellable, QTY_SCALE) - parseDecimal(bal.reserved, QTY_SCALE);
             if (available < needed) {
               throw new AppError(
@@ -265,9 +265,9 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           }
 
           // T17: Credit exposure check with OWNER-only explicit override.
-          const terms = opsRepo.getDealerTerms(companyId, order.partyCode);
+          const terms = await opsRepo.getDealerTerms(companyId, order.partyCode);
           const limitBig = parseDecimal(terms.creditLimit, MONEY_SCALE);
-          const currentExposure = computePartyExposureBig(opsRepo, companyId, order.partyCode);
+          const currentExposure = await computePartyExposureBig(opsRepo, companyId, order.partyCode);
           const orderTotal = parseDecimal(order.totalAmount, MONEY_SCALE);
           const projected = currentExposure + orderTotal;
           let usedException = false;
@@ -303,15 +303,15 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           for (const line of order.lines) {
             leg += 1;
             const qtyBig = parseDecimal(line.qty, QTY_SCALE);
-            const bal = opsRepo.getBalance(companyId, order.godown, line.sku);
+            const bal = await opsRepo.getBalance(companyId, order.godown, line.sku);
             const nextReserved = parseDecimal(bal.reserved, QTY_SCALE) + qtyBig;
 
-            opsRepo.setBalance({
+            await opsRepo.setBalance({
               ...bal,
               reserved: fmtQty(nextReserved),
             });
 
-            opsRepo.appendMovement({
+            await opsRepo.appendMovement({
               companyId,
               godown: order.godown,
               sku: line.sku,
@@ -341,7 +341,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
             });
           }
 
-          const updated = opsRepo.saveOrder({
+          const updated = await opsRepo.saveOrder({
             ...order,
             status: 'APPROVED',
             version: order.version + 1,
@@ -378,7 +378,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
         opsRepo,
         { companyId, actorRef, operation: 'order.cancel_remainder', idempotencyKey, payload },
         async () => {
-          const order = opsRepo.getOrder(companyId, orderId);
+          const order = await opsRepo.getOrder(companyId, orderId);
           if (!order) {
             throw new AppError(404, 'NOT_FOUND', 'Order not found.');
           }
@@ -407,14 +407,14 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
 
             if (releaseBig > 0n) {
               leg += 1;
-              const bal = opsRepo.getBalance(companyId, order.godown, line.sku);
+              const bal = await opsRepo.getBalance(companyId, order.godown, line.sku);
               const nextBalReserved = parseDecimal(bal.reserved, QTY_SCALE) - releaseBig;
-              opsRepo.setBalance({
+              await opsRepo.setBalance({
                 ...bal,
                 reserved: fmtQty(nextBalReserved < 0n ? 0n : nextBalReserved),
               });
 
-              opsRepo.appendMovement({
+              await opsRepo.appendMovement({
                 companyId,
                 godown: order.godown,
                 sku: line.sku,
@@ -447,7 +447,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
             });
           }
 
-          const updated = opsRepo.saveOrder({
+          const updated = await opsRepo.saveOrder({
             ...order,
             status: remainingReservedAny ? 'PARTIALLY_CANCELLED' : 'CANCELLED',
             version: order.version + 1,

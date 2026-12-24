@@ -10,7 +10,10 @@ export function createNeonTokenVerifier({ jwksUrl, issuer }) {
 
   const jwks = createRemoteJWKSet(new URL(jwksUrl));
   const issuers = issuer ? [...new Set([issuer, new URL(issuer).origin])] : undefined;
-  const verifyOptions = issuers ? { issuer: issuers } : {};
+  const verifyOptions = {
+    algorithms: ['EdDSA'],
+    ...(issuers ? { issuer: issuers } : {}),
+  };
 
   return async function verifyNeonToken(token) {
     const { payload } = await jwtVerify(token, jwks, verifyOptions);

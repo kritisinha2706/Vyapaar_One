@@ -148,6 +148,7 @@ export function AccountingView({ actor, token, company }) {
 
   const isRefreshing =
     (dispatchesQuery.isFetching && !dispatchesQuery.isPending) ||
+    (invoicesQuery.isFetching && !invoicesQuery.isPending) ||
     (postingJobsQuery.isFetching && !postingJobsQuery.isPending) ||
     (paymentsQuery.isFetching && !paymentsQuery.isPending);
 
@@ -417,6 +418,71 @@ export function AccountingView({ actor, token, company }) {
                           {formatINR(unapplied)}
                         </strong>
                       </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {/* Panel 4: Invoices */}
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Invoices</h2>
+            <p className="page-subtitle">
+              Issued and linked sales invoices for this company.
+            </p>
+          </div>
+          <span className="badge badge-primary tabular">{invoices.length} total</span>
+        </div>
+
+        {invoicesQuery.isPending ? (
+          <StatePanel title="Loading invoices..." message={`Fetching invoices for ${company}.`} />
+        ) : invoicesQuery.isError ? (
+          renderApiFailure(invoicesQuery.error, {
+            fallbackTitle: 'Could not load invoices',
+            onRetry: () => invoicesQuery.refetch(),
+          })
+        ) : invoices.length === 0 ? (
+          <StatePanel
+            title="No invoices recorded"
+            message="Created invoices will appear here for matching and payment allocation."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Party</th>
+                  <th className="num-col">Amount (INR)</th>
+                  <th className="num-col">Open (INR)</th>
+                  <th>Status</th>
+                  <th>Issued</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((inv) => {
+                  const id = inv.id ?? inv.invoiceId ?? inv.number;
+                  const invStatus = String(inv.status ?? inv.state ?? 'issued').toLowerCase();
+                  const tone =
+                    invStatus === 'paid' || invStatus === 'posted'
+                      ? 'success'
+                      : invStatus === 'cancelled' || invStatus === 'void'
+                        ? 'error'
+                        : 'primary';
+                  return (
+                    <tr key={id}>
+                      <td><strong>{inv.number ?? inv.invoiceNo ?? id}</strong></td>
+                      <td>{inv.party ?? inv.partyCode ?? '—'}</td>
+                      <td className="num-col tabular">{formatINR(inv.amount ?? inv.totalInr ?? inv.totalAmount)}</td>
+                      <td className="num-col tabular"><strong>{formatINR(inv.open ?? inv.openAmount ?? inv.balance)}</strong></td>
+                      <td>
+                        <span className={`badge badge-${tone}`}>{invStatus}</span>
+                      </td>
+                      <td>{formatIST(inv.issuedAt ?? inv.createdAt)}</td>
                     </tr>
                   );
                 })}

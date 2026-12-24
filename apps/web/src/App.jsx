@@ -10,7 +10,10 @@ import { InventoryView } from './views/InventoryView.jsx';
 import { OrdersView } from './views/OrdersView.jsx';
 import { AccountingView } from './views/AccountingView.jsx';
 import { StatePanel } from './components/StatePanel.jsx';
+import { authClient } from './auth.js';
 import { AuthPanel } from './components/AuthPanel.jsx';
+
+const isNeonAuthMode = Boolean(authClient);
 
 const COMPANIES = ['SS-DEMO', 'OTHER-CO'];
 
@@ -35,13 +38,13 @@ const NAV_ITEMS = [
 export function App() {
   const queryClient = useQueryClient();
   const [company, setCompany] = useState('SS-DEMO');
-  const [actor, setActor] = useState('fixture-owner');
+  const [actor, setActor] = useState(isNeonAuthMode ? '' : 'fixture-owner');
   const [neonAuth, setNeonAuth] = useState(null);
   const [navCollapsed, setNavCollapsed] = useState(true);
   const [locationState, setLocationState] = useState(() => parseHashRoute(window.location.hash));
 
-  const effectiveToken = neonAuth?.token || actor;
-  const effectiveActorKey = neonAuth?.user?.id || actor;
+  const effectiveToken = isNeonAuthMode ? neonAuth?.token || '' : neonAuth?.token || actor;
+  const effectiveActorKey = isNeonAuthMode ? neonAuth?.user?.id || '' : neonAuth?.user?.id || actor;
 
   useEffect(() => {
     const onHashChange = () => {
@@ -91,7 +94,15 @@ export function App() {
     navigate(locationState.route, {});
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    if (isNeonAuthMode) {
+      try {
+        await authClient.signOut();
+      } catch {
+        // Always clear local auth state even if remote sign-out fails.
+      }
+      setNeonAuth(null);
+    }
     queryClient.clear();
     setActor('');
   }
@@ -159,7 +170,7 @@ export function App() {
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-controls">
-            <span className="badge badge-primary">{neonAuth?.token ? 'Neon Auth' : 'Demo mode'}</span>
+            <span className="badge badge-primary">{isNeonAuthMode ? 'Neon Auth' : 'Demo mode'}</span>
             {meta?.fixture && <span className="badge badge-warning">Demo data</span>}
 
             <label className="field-inline">
@@ -178,24 +189,26 @@ export function App() {
               </select>
             </label>
 
-            <label className="field-inline">
-              <span>Actor</span>
-              <select
-                className="select"
-                aria-label="Demo actor token"
-                value={actor}
-                onChange={(e) => handleActorChange(e.target.value)}
-              >
-                <option value="">Signed out</option>
-                {FIXTURE_ACTORS.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label} ({a.id})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!isNeonAuthMode && (
+              <label className="field-inline">
+                <span>Actor</span>
+                <select
+                  className="select"
+                  aria-label="Demo actor token"
+                  value={actor}
+                  onChange={(e) => handleActorChange(e.target.value)}
+                >
+                  <option value="">Signed out</option>
+                  {FIXTURE_ACTORS.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label} ({a.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-            {actor && (
+            {(isNeonAuthMode ? Boolean(neonAuth?.user) : Boolean(actor)) && (
               <button type="button" className="btn" onClick={handleLogout}>
                 Logout
               </button>
@@ -218,15 +231,21 @@ export function App() {
           {!effectiveToken ? (
             <StatePanel
               title="Signed out"
-              message="Cached data has been cleared. Sign in above or select a fixture actor token to review data."
+              message={
+                isNeonAuthMode
+                  ? 'Sign in above to access Vyapaar One.'
+                  : 'Cached data has been cleared. Sign in above or select a fixture actor token to review data.'
+              }
               action={
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => handleActorChange('fixture-owner')}
-                >
-                  Sign in as Owner (SS-DEMO)
-                </button>
+                isNeonAuthMode ? null : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleActorChange('fixture-owner')}
+                  >
+                    Sign in as Owner (SS-DEMO)
+                  </button>
+                )
               }
             />
           ) : locationState.route === 'overview' ? (

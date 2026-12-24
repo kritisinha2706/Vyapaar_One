@@ -1,14 +1,25 @@
 import { loadConfig } from './config/env.js';
 import { createPool, checkDatabaseReady } from './db/client.js';
+import { createPrismaClient } from './db/prisma.js';
 import { createPgIdentityRepo } from './repositories/identityRepo.js';
 import { createPgPilotRepo } from './repositories/pilotRepo.js';
+import { createPgOpsRepo } from './repositories/opsRepo.js';
+import { createPgFinanceRepo } from './repositories/financeRepo.js';
+import { createPgDealerStore } from './repositories/pgDealerStore.js';
 import { createApp } from './app.js';
 import { createNeonTokenVerifier } from './middleware/neonTokenVerifier.js';
 
 const config = loadConfig(process.env);
+if (config.authMode === 'verified' && !config.neonAuthJwksUrl) {
+  throw new Error('NEON_AUTH_JWKS_URL is required when AUTH_MODE=verified.');
+}
 const pool = createPool(config.databaseUrl);
+const prisma = createPrismaClient(config.databaseUrl);
 const identityRepo = createPgIdentityRepo(pool);
 const pilotRepo = createPgPilotRepo(pool);
+const opsRepo = createPgOpsRepo(prisma);
+const financeRepo = createPgFinanceRepo(prisma);
+const dealerStore = createPgDealerStore(prisma);
 
 const tokenVerifier =
   config.authMode === 'verified' && config.neonAuthJwksUrl
@@ -22,6 +33,9 @@ const app = createApp({
   config,
   identityRepo,
   pilotRepo,
+  opsRepo,
+  financeRepo,
+  dealerStore,
   checkReady: () => checkDatabaseReady(pool),
   tokenVerifier
 });
@@ -37,6 +51,7 @@ function shutdown() {
   timer.unref();
   server.close(async () => {
     try {
+      await prisma.$disconnect();
       await pool.end();
     } finally {
       clearTimeout(timer);

@@ -17,7 +17,7 @@ function decorateBalance(balance) {
   };
 }
 
-function applyDeltas(opsRepo, {
+async function applyDeltas(opsRepo, {
   companyId,
   godown,
   sku,
@@ -33,7 +33,7 @@ function applyDeltas(opsRepo, {
   poPendingDelta = 0n,
   note = null,
 }) {
-  const current = opsRepo.getBalance(companyId, godown, sku);
+  const current = await opsRepo.getBalance(companyId, godown, sku);
   const next = {
     companyId,
     godown,
@@ -45,8 +45,8 @@ function applyDeltas(opsRepo, {
     poPending: fmtQty(parseDecimal(current.poPending ?? '0', QTY_SCALE) + poPendingDelta),
   };
 
-  opsRepo.setBalance(next);
-  const movement = opsRepo.appendMovement({
+  await opsRepo.setBalance(next);
+  const movement = await opsRepo.appendMovement({
     companyId,
     godown,
     sku,
@@ -71,12 +71,12 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
   return {
     async listBalances({ companyId, godown, sku }) {
-      const items = opsRepo.listBalances({ companyId, godown, sku }).map(decorateBalance);
+      const items = await opsRepo.listBalances({ companyId, godown, sku }).map(decorateBalance);
       return { items };
     },
 
     async listMovements({ companyId, godown, sku }) {
-      const items = opsRepo.listMovements({ companyId, godown, sku });
+      const items = await opsRepo.listMovements({ companyId, godown, sku });
       return { items };
     },
 
@@ -90,7 +90,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
       return opsRepo.withCompanyLock(companyId, async () => {
         const eventKey = opsRepo.nextId('opening');
-        const { balance, movement } = applyDeltas(opsRepo, {
+        const { balance, movement } = await applyDeltas(opsRepo, {
           companyId,
           godown: g,
           sku: s,
@@ -114,13 +114,13 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
       const amount = parseQty(qty, 'qty');
 
       return opsRepo.withCompanyLock(companyId, async () => {
-        const current = opsRepo.getBalance(companyId, g, s);
+        const current = await opsRepo.getBalance(companyId, g, s);
         const available = parseDecimal(current.sellable, QTY_SCALE) - parseDecimal(current.reserved, QTY_SCALE);
         if (available < amount) {
           throw new AppError(409, 'INSUFFICIENT_STOCK', 'Insufficient available stock to mark damaged.');
         }
         const eventKey = opsRepo.nextId('damage');
-        const { balance, movement } = applyDeltas(opsRepo, {
+        const { balance, movement } = await applyDeltas(opsRepo, {
           companyId,
           godown: g,
           sku: s,
@@ -143,13 +143,13 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
       const amount = parseQty(qty, 'qty');
 
       return opsRepo.withCompanyLock(companyId, async () => {
-        const current = opsRepo.getBalance(companyId, g, s);
+        const current = await opsRepo.getBalance(companyId, g, s);
         const damaged = parseDecimal(current.damaged, QTY_SCALE);
         if (damaged < amount) {
           throw new AppError(409, 'INSUFFICIENT_DAMAGED', 'Insufficient damaged stock to dispose.');
         }
         const eventKey = opsRepo.nextId('dispose');
-        const { balance, movement } = applyDeltas(opsRepo, {
+        const { balance, movement } = await applyDeltas(opsRepo, {
           companyId,
           godown: g,
           sku: s,
@@ -167,7 +167,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
     async rebuildCheck({ companyId }) {
       return opsRepo.withCompanyLock(companyId, async () => {
-        const movs = opsRepo.listMovements({ companyId });
+        const movs = await opsRepo.listMovements({ companyId });
         const rebuilt = new Map();
 
         for (const m of movs) {
@@ -189,7 +189,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           rebuilt.set(key, cur);
         }
 
-        const stored = opsRepo.listBalances({ companyId });
+        const stored = await opsRepo.listBalances({ companyId });
         const storedMap = new Map(stored.map((b) => [`${b.godown}\0${b.sku}`, b]));
         const allKeys = new Set([...rebuilt.keys(), ...storedMap.keys()]);
         const mismatches = [];
@@ -272,9 +272,9 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           createdBy: actorRef,
           createdAt: nowIso(),
         };
-        opsRepo.savePurchaseOrder(po);
+        await opsRepo.savePurchaseOrder(po);
 
-        applyDeltas(opsRepo, {
+        await applyDeltas(opsRepo, {
           companyId,
           godown: g,
           sku: s,
@@ -300,12 +300,12 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
       }
 
       return opsRepo.withCompanyLock(companyId, async () => {
-        const po = opsRepo.getPurchaseOrder(companyId, poId);
+        const po = await opsRepo.getPurchaseOrder(companyId, poId);
         if (!po) {
           throw new AppError(404, 'NOT_FOUND', 'Purchase order not found.');
         }
 
-        const dup = opsRepo.getReceipt(companyId, poId, doc);
+        const dup = await opsRepo.getReceipt(companyId, poId, doc);
         if (dup) {
           throw new AppError(409, 'DUPLICATE_RECEIPT', `Receipt document '${doc}' already recorded for this PO.`);
         }
@@ -324,7 +324,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
         const nextPending = ordered - nextReceived;
 
         const eventKey = opsRepo.nextId('grn');
-        const { balance, movement } = applyDeltas(opsRepo, {
+        const { balance, movement } = await applyDeltas(opsRepo, {
           companyId,
           godown: po.godown,
           sku: po.sku,
@@ -339,7 +339,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           note: doc,
         });
 
-        const updatedPo = opsRepo.savePurchaseOrder({
+        const updatedPo = await opsRepo.savePurchaseOrder({
           ...po,
           received: fmtQty(nextReceived),
           damaged: fmtQty(nextDamaged),
@@ -347,7 +347,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           status: nextPending === 0n ? 'CLOSED' : 'PARTIAL',
         });
 
-        const receipt = opsRepo.saveReceipt({
+        const receipt = await opsRepo.saveReceipt({
           id: eventKey,
           companyId,
           poId,
@@ -375,7 +375,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
       return opsRepo.withCompanyLock(companyId, async () => {
         const id = opsRepo.nextId('trf');
-        const transfer = opsRepo.saveTransfer({
+        const transfer = await opsRepo.saveTransfer({
           id,
           companyId,
           sourceGodown: src,
@@ -397,7 +397,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
     async shipTransfer({ companyId, transferId, qty, actorRef }) {
       return opsRepo.withCompanyLock(companyId, async () => {
-        const trf = opsRepo.getTransfer(companyId, transferId);
+        const trf = await opsRepo.getTransfer(companyId, transferId);
         if (!trf) {
           throw new AppError(404, 'NOT_FOUND', 'Transfer not found.');
         }
@@ -410,7 +410,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           throw new AppError(409, 'INVALID_TRANSFER_QTY', 'Ship quantity exceeds remaining transfer quantity.');
         }
 
-        const srcBal = opsRepo.getBalance(companyId, trf.sourceGodown, trf.sku);
+        const srcBal = await opsRepo.getBalance(companyId, trf.sourceGodown, trf.sku);
         const srcAvail = parseDecimal(srcBal.sellable, QTY_SCALE) - parseDecimal(srcBal.reserved, QTY_SCALE);
         if (srcAvail < amount) {
           throw new AppError(409, 'INSUFFICIENT_STOCK', 'Insufficient available stock in source godown.');
@@ -419,7 +419,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
         const eventKey = opsRepo.nextId('trf-ship');
         const occurredAt = nowIso();
 
-        const srcResult = applyDeltas(opsRepo, {
+        const srcResult = await applyDeltas(opsRepo, {
           companyId,
           godown: trf.sourceGodown,
           sku: trf.sku,
@@ -431,7 +431,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           sellableDelta: -amount,
         });
 
-        const dstResult = applyDeltas(opsRepo, {
+        const dstResult = await applyDeltas(opsRepo, {
           companyId,
           godown: trf.destinationGodown,
           sku: trf.sku,
@@ -445,7 +445,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
         const nextShipped = alreadyShipped + amount;
         const nextInTransit = parseDecimal(trf.inTransit, QTY_SCALE) + amount;
-        const updated = opsRepo.saveTransfer({
+        const updated = await opsRepo.saveTransfer({
           ...trf,
           shipped: fmtQty(nextShipped),
           inTransit: fmtQty(nextInTransit),
@@ -470,7 +470,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
       }
 
       return opsRepo.withCompanyLock(companyId, async () => {
-        const trf = opsRepo.getTransfer(companyId, transferId);
+        const trf = await opsRepo.getTransfer(companyId, transferId);
         if (!trf) {
           throw new AppError(404, 'NOT_FOUND', 'Transfer not found.');
         }
@@ -488,7 +488,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
         const transitClear = received + lossApproved;
         const eventKey = opsRepo.nextId('trf-rcv');
 
-        const { balance, movement } = applyDeltas(opsRepo, {
+        const { balance, movement } = await applyDeltas(opsRepo, {
           companyId,
           godown: trf.destinationGodown,
           sku: trf.sku,
@@ -507,7 +507,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
         const nextLoss = alreadyLoss + lossApproved;
         const nextInTransit = shipped - nextReceived - nextLoss;
 
-        const updated = opsRepo.saveTransfer({
+        const updated = await opsRepo.saveTransfer({
           ...trf,
           received: fmtQty(nextReceived),
           damaged: fmtQty(nextDamaged),
@@ -526,9 +526,9 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
       const counted = parseQty(countedQty, 'countedQty', { allowZero: true });
 
       return opsRepo.withCompanyLock(companyId, async () => {
-        const current = opsRepo.getBalance(companyId, g, s);
+        const current = await opsRepo.getBalance(companyId, g, s);
         const id = opsRepo.nextId('cnt');
-        const count = opsRepo.saveCount({
+        const count = await opsRepo.saveCount({
           id,
           companyId,
           godown: g,
@@ -548,7 +548,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
     async approveCount({ companyId, countId, actorRef }) {
       return opsRepo.withCompanyLock(companyId, async () => {
-        const count = opsRepo.getCount(companyId, countId);
+        const count = await opsRepo.getCount(companyId, countId);
         if (!count) {
           throw new AppError(404, 'NOT_FOUND', 'Stock count not found.');
         }
@@ -559,14 +559,14 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           throw new AppError(403, 'SELF_APPROVAL_FORBIDDEN', 'A different user must approve this stock count.');
         }
 
-        const current = opsRepo.getBalance(companyId, count.godown, count.sku);
+        const current = await opsRepo.getBalance(companyId, count.godown, count.sku);
         const delta = parseDecimal(count.countedQty, QTY_SCALE) - parseDecimal(current.sellable, QTY_SCALE);
         const eventKey = opsRepo.nextId('cnt-adj');
 
         let balance = decorateBalance(current);
         let movement = null;
         if (delta !== 0n) {
-          const applied = applyDeltas(opsRepo, {
+          const applied = await applyDeltas(opsRepo, {
             companyId,
             godown: count.godown,
             sku: count.sku,
@@ -582,7 +582,7 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
           movement = applied.movement;
         }
 
-        const updated = opsRepo.saveCount({
+        const updated = await opsRepo.saveCount({
           ...count,
           status: 'APPROVED',
           approvedBy: actorRef,

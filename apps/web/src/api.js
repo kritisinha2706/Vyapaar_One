@@ -1,6 +1,11 @@
-const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000'
-).replace(/\/+$/, '');
+const envApiBaseUrl = import.meta.env?.VITE_API_BASE_URL?.trim();
+if (import.meta.env?.PROD && !envApiBaseUrl) {
+  console.warn(
+    '[vyapaar-web] VITE_API_BASE_URL is not set in production build; falling back to http://localhost:3000.'
+  );
+}
+
+const API_BASE_URL = (envApiBaseUrl || 'http://localhost:3000').replace(/\/+$/, '');
 
 export class ApiError extends Error {
   constructor(status, code, message, requestId) {
@@ -47,17 +52,32 @@ export async function requestJson(
   }
 
   let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
+  let rawText = '';
+  if (typeof res.text === 'function') {
+    try {
+      rawText = await res.text();
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
+    }
+  } else if (typeof res.json === 'function') {
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
   }
 
   if (!res.ok) {
+    const textFallback = rawText ? rawText.trim().slice(0, 200) : '';
     throw new ApiError(
       res.status,
       data?.code || data?.error?.code || `HTTP_${res.status}`,
-      data?.message || data?.error?.message || `Request failed (${res.status})`,
+      data?.message ||
+        data?.error?.message ||
+        textFallback ||
+        res.statusText ||
+        `Request failed (${res.status})`,
       data?.requestId || data?.error?.requestId || res.headers?.get('x-request-id')
     );
   }

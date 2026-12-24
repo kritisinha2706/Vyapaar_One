@@ -434,7 +434,7 @@ describe('pilot HTTP API', () => {
       });
       assert.equal(allowed.status, 204);
       assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
-      assert.equal(allowed.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
+      assert.equal(allowed.headers.get('access-control-allow-methods'), 'GET, POST, DELETE, OPTIONS');
       assert.equal(
         allowed.headers.get('access-control-allow-headers'),
         'Authorization, Content-Type, X-Request-Id, Idempotency-Key'

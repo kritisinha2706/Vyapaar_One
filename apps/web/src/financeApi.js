@@ -1,5 +1,9 @@
 import { requestJson } from './api.js';
 
+function companyQs(company) {
+  return new URLSearchParams({ company }).toString();
+}
+
 export function fetchDispatches({ token, company, status, signal }) {
   const qs = new URLSearchParams({ company });
   if (status && status.trim()) qs.set('status', status.trim());
@@ -26,7 +30,7 @@ export function approvePostingJob({ token, company, jobId, expectedVersion, idem
   const safeId = encodeURIComponent(String(jobId).trim());
   const body = { company };
   if (expectedVersion != null) body.expectedVersion = expectedVersion;
-  return requestJson(`/v1/posting-jobs/${safeId}/approve`, {
+  return requestJson(`/v1/posting-jobs/${safeId}/approve?${companyQs(company)}`, {
     method: 'POST',
     token,
     body,
@@ -46,7 +50,7 @@ export function reconcilePostingJob({
   const safeId = encodeURIComponent(String(jobId).trim());
   const body = { company };
   if (expectedVersion != null) body.expectedVersion = expectedVersion;
-  return requestJson(`/v1/posting-jobs/${safeId}/reconcile`, {
+  return requestJson(`/v1/posting-jobs/${safeId}/reconcile?${companyQs(company)}`, {
     method: 'POST',
     token,
     body,
