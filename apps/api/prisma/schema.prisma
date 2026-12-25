@@ -90,6 +90,7 @@ model Company {
   postingJobs        PostingJob[]
   commandResults     CommandResult[]
   outbox             Outbox[]
+  dealerInvites      DealerInvite[]
 
   @@map("companies")
 }
@@ -1258,4 +1259,20 @@ model Outbox {
   @@unique([companyId, eventKey])
   @@index([companyId, availableAt])
   @@map("outbox")
+}
+
+model DealerInvite {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  partyCode String    @map("party_code")
+  subject   String?
+  status    String
+  createdBy String    @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@map("dealer_invites")
 }

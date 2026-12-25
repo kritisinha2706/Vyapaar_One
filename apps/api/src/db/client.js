@@ -8,7 +8,7 @@ export function createPool(databaseUrl) {
   }
   const pool = new Pool({
     connectionString: databaseUrl,
-    max: 10,
+    max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
   });

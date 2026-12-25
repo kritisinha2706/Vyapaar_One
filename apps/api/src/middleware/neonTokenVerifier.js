@@ -12,7 +12,7 @@ export function createNeonTokenVerifier({ jwksUrl, issuer }) {
   const issuers = issuer ? [...new Set([issuer, new URL(issuer).origin])] : undefined;
   const verifyOptions = {
     algorithms: ['EdDSA'],
-    ...(issuers ? { issuer: issuers } : {}),
+    ...(issuers ? { issuer: issuers, audience: new URL(issuer).origin } : {}),
   };
 
   return async function verifyNeonToken(token) {

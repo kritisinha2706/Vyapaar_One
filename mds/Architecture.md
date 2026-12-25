@@ -69,7 +69,7 @@ Store source references before submission. If a response is lost, search for the
 | `apps/api/src/services` | Domain orchestration (`pilot`, `inventory`, `orders`, `dispatch`, `accounting`) and shared `validation.js` | Direct HTTP responses |
 | `apps/api/src/repositories` | PostgreSQL repos + dev/test memory repos (`identity`, `pilot`, `ops`, `finance`) | Business rule duplication |
 | `apps/api/src/middleware` | `requestId`, `auth`, `errorHandler`, `logRedactor` | Secrets in logs/errors |
-| `apps/api/prisma` | Reference `schema.prisma` (54 models) + SQL migrations `0001`–`0003` + dev `seed.js` | Prod seeding |
+| `apps/api/prisma` | Reference `schema.prisma` (54 models) + SQL migrations `0001`–`0004` + dev `seed.js` | Prod seeding |
 | `packages/domain` | Exact `BigInt` decimal math, aging, digest, freshness, inventory, orders, dispatch, accounting rules | Network or database clients |
 | `packages/contracts` | Runtime OpenAPI validator matching `contracts/pilot.openapi.json` | Server secrets |
 | `apps/web` | React 19, Vite 6, TanStack Query 5 (`Overview`, `Stock`, `Parties`, `Inventory`, `Orders`, `Accounting`, `Sync`) | Direct database access |
@@ -81,13 +81,13 @@ Store source references before submission. If a response is lost, search for the
 
 - **Live-ready locally (synthetic/dev):** All 5 workspaces (`@vyapaar/domain`, `@vyapaar/contracts`, `@vyapaar/api`, `@vyapaar/connector`, `@vyapaar/web`) + `apps/mobile` build and pass unit/HTTP/widget tests.
 - **Pending before production deploy:**
-  1. Replace the `503` PostgreSQL skeletons (`createPgOpsRepo`, `createPgFinanceRepo`, `createDealerAccessStore`) with real SQL repos and mount them in `apps/api/src/index.js`.
-  2. Supply `tokenVerifier` for `AUTH_MODE=verified` (e.g. Supabase Auth) in `apps/api/src/index.js`.
-  3. Run migrations `0001`–`0003` and `pg.integration.test.js` against a live PostgreSQL instance via `.env`.
+  1. Prisma-backed PostgreSQL repos replace the former `503` skeletons for `pgOpsRepo`/`pgFinanceRepo` and are mounted in `apps/api/src/index.js`.
+  2. Configure `tokenVerifier` for `AUTH_MODE=verified` (Neon Managed Better Auth) in `apps/api/src/index.js`.
+  3. Run migrations `0001`–`0004` and `pg.integration.test.js` against a live PostgreSQL instance via `.env`.
   4. Replace `tallyAdapter.stub.js` after Phase 0 office discovery (`S06`) and wire `M03`/`M04` mobile screens to live API + local draft storage.
   5. Configure private `STORAGE_BUCKET` for proofs/slips and `ALLOWED_ORIGINS` for cross-origin production web deploys.
 
-A proposed pilot may keep the worker inside the API process until asynchronous work exists. Use a local PostgreSQL container or local PostgreSQL 19 for integration tests. A managed PostgreSQL deployment, Supabase Auth and private object storage are proposed deployment options. Keep identity behind a verifier interface. A local fixture identity is valid only in an explicitly isolated development mode.
+A proposed pilot may keep the worker inside the API process until asynchronous work exists. Use a local PostgreSQL container or local PostgreSQL 19 for integration tests. A managed PostgreSQL deployment, Neon Managed Better Auth and private object storage are proposed deployment options. Keep identity behind a verifier interface. A local fixture identity is valid only in an explicitly isolated development mode.
 
 ## Request path and failure semantics
 

@@ -1,29 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { formatDecimal, parseDecimal } from '@vyapaar/domain';
+import { formatDecimal } from '@vyapaar/domain';
 import { AppError } from '../middleware/errorHandler.js';
 import {
+  decStr,
   getDbClient,
-  resolveActorMembership,
+  getRequiredActorMembershipId,
   resolveGodown,
   resolveParty,
   resolveVariant,
   runWithCompanyLock,
+  toBig,
 } from '../db/prisma.js';
-
-function toBig(val, scale = 2) {
-  if (val === null || val === undefined) return 0n;
-  if (typeof val === 'object' && typeof val.toFixed === 'function') {
-    return parseDecimal(val.toFixed(scale), scale);
-  }
-  const str = String(val).trim();
-  if (!str) return 0n;
-  return parseDecimal(str, scale);
-}
-
-function decStr(val, scale = 2) {
-  if (val === null || val === undefined) return (0).toFixed(scale);
-  return formatDecimal(toBig(val, scale), scale);
-}
 
 const INVOICE_STATE_TO_DB = {
   DRAFT: 'draft',
@@ -47,14 +34,6 @@ function mapInvoiceStateToDb(status) {
 }
 function mapInvoiceStateFromDb(state) {
   return INVOICE_STATE_FROM_DB[state] ?? String(state).toUpperCase();
-}
-
-async function getRequiredActorMembershipId(db, companyId, actorRef) {
-  const m = await resolveActorMembership(db, companyId, actorRef);
-  if (!m) {
-    throw new AppError(403, 'FORBIDDEN', 'Active membership is required for this operation.');
-  }
-  return m.id;
 }
 
 function mapTripRow(row) {
@@ -119,6 +98,15 @@ function mapInvoiceRow(row) {
       });
     }
   }
+  const totalBig = toBig(row.total, 2);
+  let status = mapInvoiceStateFromDb(row.state);
+  if (row.state === 'issued' || row.state === 'posted') {
+    if (totalBig > 0n && allocatedBig >= totalBig) {
+      status = 'PAID';
+    } else if (allocatedBig > 0n && allocatedBig < totalBig) {
+      status = 'PARTIAL';
+    }
+  }
   return {
     id: row.id,
     companyId: row.companyId,
@@ -126,7 +114,7 @@ function mapInvoiceRow(row) {
     number: row.number,
     totalAmount: decStr(row.total, 2),
     allocatedAmount: formatDecimal(allocatedBig, 2),
-    status: mapInvoiceStateFromDb(row.state),
+    status,
     issuedOn: row.issuedOn.toISOString().slice(0, 10),
     dueOn: row.dueOn ? row.dueOn.toISOString().slice(0, 10) : null,
     version: row.version,

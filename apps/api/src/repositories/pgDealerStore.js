@@ -57,28 +57,29 @@ export function createPgDealerStore(prisma) {
     async createInvite({ companyId, partyCode, subject = null, createdBy, now }) {
       const client = db();
       const id = randomUUID();
-      const invite = {
-        id,
-        companyId,
-        partyCode,
-        subject: typeof subject === 'string' && subject.trim() ? subject.trim() : null,
-        status: 'ACTIVE',
-        createdBy,
-        createdAt: now,
-        revokedAt: null,
-      };
-
-      await client.commandResult.create({
+      const normalizedSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : null;
+      const row = await client.dealerInvite.create({
         data: {
+          id,
           companyId,
-          actorRef: createdBy,
-          operation: 'dealer.invite',
-          commandKey: id,
-          requestDigest: id,
-          responseCode: 201,
-          responseBody: invite,
+          partyCode,
+          subject: normalizedSubject,
+          status: 'ACTIVE',
+          createdBy,
+          createdAt: now ? new Date(now) : new Date(),
+          revokedAt: null,
         },
       });
+      const invite = {
+        id: row.id,
+        companyId: row.companyId,
+        partyCode: row.partyCode,
+        subject: row.subject,
+        status: row.status,
+        createdBy: row.createdBy,
+        createdAt: row.createdAt.toISOString(),
+        revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+      };
 
       if (invite.subject) {
         const membership = await resolveActorMembership(client, companyId, invite.subject);
@@ -109,15 +110,27 @@ export function createPgDealerStore(prisma) {
 
     async revokeInvite({ companyId, inviteId, now }) {
       const client = db();
-      const row = await client.commandResult.findFirst({
-        where: { companyId, operation: 'dealer.invite', commandKey: inviteId },
+      const existing = await client.dealerInvite.findUnique({
+        where: { companyId_id: { companyId, id: inviteId } },
       });
-      if (!row) return null;
-      const invite = { ...(row.responseBody ?? {}), status: 'REVOKED', revokedAt: now };
-      await client.commandResult.update({
-        where: { companyId_id: { companyId, id: row.id } },
-        data: { responseBody: invite },
+      if (!existing) return null;
+      const row = await client.dealerInvite.update({
+        where: { companyId_id: { companyId, id: inviteId } },
+        data: {
+          status: 'REVOKED',
+          revokedAt: now ? new Date(now) : new Date(),
+        },
       });
+      const invite = {
+        id: row.id,
+        companyId: row.companyId,
+        partyCode: row.partyCode,
+        subject: row.subject,
+        status: row.status,
+        createdBy: row.createdBy,
+        createdAt: row.createdAt.toISOString(),
+        revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+      };
 
       if (invite.subject && invite.partyCode) {
         const membership = await resolveActorMembership(client, companyId, invite.subject);

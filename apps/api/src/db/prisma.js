@@ -1,5 +1,22 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { PrismaClient } from '@prisma/client';
+import { formatDecimal, parseDecimal } from '@vyapaar/domain';
+import { AppError } from '../middleware/errorHandler.js';
+
+export function toBig(val, scale = 6) {
+  if (val === null || val === undefined) return 0n;
+  if (typeof val === 'object' && typeof val.toFixed === 'function') {
+    return parseDecimal(val.toFixed(scale), scale);
+  }
+  const str = String(val).trim();
+  if (!str) return 0n;
+  return parseDecimal(str, scale);
+}
+
+export function decStr(val, scale = 6) {
+  if (val === null || val === undefined) return (0).toFixed(scale);
+  return formatDecimal(toBig(val, scale), scale);
+}
 
 const txStorage = new AsyncLocalStorage();
 
@@ -98,4 +115,12 @@ export async function resolveActorMembership(db, companyId, actorRef) {
     where: { companyId, userId: user.id, active: true },
     orderBy: { createdAt: 'asc' },
   });
+}
+
+export async function getRequiredActorMembershipId(db, companyId, actorRef) {
+  const m = await resolveActorMembership(db, companyId, actorRef);
+  if (!m) {
+    throw new AppError(403, 'FORBIDDEN', 'Active membership is required for this operation.');
+  }
+  return m.id;
 }

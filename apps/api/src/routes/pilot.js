@@ -51,6 +51,28 @@ async function requireHumanMembership(req, identityRepo, companyCode, { requireA
 export function createPilotRouter({ config, identityRepo, pilotService }) {
   const router = Router();
 
+  router.get('/me', async (req, res, next) => {
+    try {
+      const companyCode = requireCompanyQuery(req);
+      const resolved = await identityRepo.resolveMembership({
+        authSubject: req.auth.subject,
+        companyCode
+      });
+      if (!resolved || !resolved.membership?.active) {
+        throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested company.');
+      }
+      res.status(200).json({
+        subject: req.auth.subject,
+        company: companyCode,
+        role: resolved.membership.role,
+        displayName: resolved.user.displayName,
+        allLocations: Boolean(resolved.membership.allLocations)
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   if (config.importMode === 'fixture') {
     router.post('/fixture/batches', async (req, res, next) => {
       try {

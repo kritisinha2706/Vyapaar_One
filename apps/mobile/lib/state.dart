@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api_client.dart';
 import 'models.dart';
+import 'neon_auth_client.dart';
 import 'screens/dealer_screen.dart';
 
 const List<String> fixtureCompanies = ['SS-DEMO', 'OTHER-CO'];
@@ -61,6 +63,8 @@ class SessionState {
     required this.role,
     required this.company,
     required this.epoch,
+    this.authCookie,
+    this.isNeonAuth = false,
   });
 
   final String token;
@@ -68,16 +72,25 @@ class SessionState {
   final String role;
   final String company;
   final int epoch;
+  final String? authCookie;
+  final bool isNeonAuth;
 
   bool get isAuthorizedRole => allowedMobileRoles.contains(role);
 
-  SessionState copyWith({String? company, int? epoch}) {
+  SessionState copyWith({
+    String? company,
+    int? epoch,
+    String? authCookie,
+    bool? isNeonAuth,
+  }) {
     return SessionState(
       token: token,
       displayName: displayName,
       role: role,
       company: company ?? this.company,
       epoch: epoch ?? this.epoch,
+      authCookie: authCookie ?? this.authCookie,
+      isNeonAuth: isNeonAuth ?? this.isNeonAuth,
     );
   }
 }
@@ -101,6 +114,10 @@ final apiBaseUrlProvider = Provider<String>((ref) => apiBaseUrl);
 
 final pilotApiClientProvider = Provider<PilotApiClient>((ref) {
   return DioPilotApiClient(baseUrl: ref.watch(apiBaseUrlProvider));
+});
+
+final neonAuthClientProvider = Provider<NeonAuthClient>((ref) {
+  return DioNeonAuthClient();
 });
 
 VyapaarApiClient _requireVyapaarClient(Ref ref) {
@@ -132,6 +149,46 @@ class SessionNotifier extends Notifier<SessionState?> {
     );
   }
 
+  Future<void> _establishNeonSession(NeonAuthSession s) async {
+    final company = state?.company ?? fixtureCompanies.first;
+    final role = await _resolveRoleFromBackend(
+      baseUrl: ref.read(apiBaseUrlProvider),
+      token: s.token,
+      company: company,
+    );
+    _epochCounter += 1;
+    state = SessionState(
+      token: s.token,
+      displayName: s.user.name.isNotEmpty ? s.user.name : s.user.email,
+      role: role,
+      company: company,
+      epoch: _epochCounter,
+      authCookie: s.cookie,
+      isNeonAuth: true,
+    );
+  }
+
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final s = await ref
+        .read(neonAuthClientProvider)
+        .signInWithEmail(email: email, password: password);
+    await _establishNeonSession(s);
+  }
+
+  Future<void> signUpWithEmail({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final s = await ref
+        .read(neonAuthClientProvider)
+        .signUpWithEmail(name: name, email: email, password: password);
+    await _establishNeonSession(s);
+  }
+
   void switchCompany(String company) {
     final current = state;
     if (current == null || current.company == company) return;
@@ -140,6 +197,13 @@ class SessionNotifier extends Notifier<SessionState?> {
   }
 
   void logout() {
+    final current = state;
+    if (current != null && current.isNeonAuth) {
+      ref
+          .read(neonAuthClientProvider)
+          .signOut(cookie: current.authCookie)
+          .catchError((_) {});
+    }
     _epochCounter += 1;
     state = null;
     ref.invalidate(syncStatusProvider);
@@ -158,6 +222,40 @@ class SessionNotifier extends Notifier<SessionState?> {
 
 final sessionProvider =
     NotifierProvider<SessionNotifier, SessionState?>(SessionNotifier.new);
+
+Future<String> _resolveRoleFromBackend({
+  required String baseUrl,
+  required String token,
+  required String company,
+}) async {
+  try {
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: baseUrl,
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      ),
+    );
+    final res = await dio.get<dynamic>(
+      '/v1/me',
+      queryParameters: {'company': company},
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    final data = res.data;
+    if (data is Map) {
+      final role = data['role']?.toString().trim();
+      if (role != null && role.isNotEmpty) return role;
+    }
+    return 'NONE';
+  } on DioException catch (err) {
+    final status = err.response?.statusCode;
+    if (status == 403) return 'NONE';
+    if (status == 404) return 'OWNER';
+    return 'NONE';
+  } catch (_) {
+    return 'NONE';
+  }
+}
 
 final syncStatusProvider =
     FutureProvider.autoDispose.family<SyncStatus, ScopeKey>((ref, key) {

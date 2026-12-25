@@ -1,30 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { formatDecimal, parseDecimal } from '@vyapaar/domain';
+import { formatDecimal } from '@vyapaar/domain';
 import { AppError } from '../middleware/errorHandler.js';
 import { computeLineAmountBig } from '../services/validation.js';
 import {
+  decStr,
   getDbClient,
-  resolveActorMembership,
+  getRequiredActorMembershipId,
   resolveGodown,
   resolveParty,
   resolveVariant,
   runWithCompanyLock,
+  toBig,
 } from '../db/prisma.js';
-
-function toBig(val, scale = 6) {
-  if (val === null || val === undefined) return 0n;
-  if (typeof val === 'object' && typeof val.toFixed === 'function') {
-    return parseDecimal(val.toFixed(scale), scale);
-  }
-  const str = String(val).trim();
-  if (!str) return 0n;
-  return parseDecimal(str, scale);
-}
-
-function decStr(val, scale = 6) {
-  if (val === null || val === undefined) return (0).toFixed(scale);
-  return formatDecimal(toBig(val, scale), scale);
-}
 
 const TRANSFER_STATUS_TO_DB = {
   CREATED: 'DRAFT',
@@ -128,14 +115,6 @@ async function formatBalanceRow(db, row) {
     inTransit,
     poPending,
   };
-}
-
-async function getRequiredActorMembershipId(db, companyId, actorRef) {
-  const m = await resolveActorMembership(db, companyId, actorRef);
-  if (!m) {
-    throw new AppError(403, 'FORBIDDEN', 'Active membership is required for this operation.');
-  }
-  return m.id;
 }
 
 function mapOrderRow(row) {
@@ -281,7 +260,66 @@ export function createPgOpsRepo(prisma) {
         include: { godown: true, variant: true },
         orderBy: [{ godown: { code: 'asc' } }, { variant: { sku: 'asc' } }],
       });
-      return Promise.all(rows.map((r) => formatBalanceRow(client, r)));
+      if (rows.length === 0) return [];
+
+      const [transferLines, purchaseLines] = await Promise.all([
+        client.transferLine.findMany({
+          where: {
+            companyId,
+            transfer: { companyId, status: 'IN_TRANSIT' },
+          },
+          include: { transfer: { select: { destinationId: true } } },
+        }),
+        client.purchaseLine.findMany({
+          where: {
+            companyId,
+            purchaseOrder: { companyId, status: { in: ['OPEN', 'PARTIAL'] } },
+          },
+          include: {
+            purchaseOrder: { select: { destinationId: true } },
+            receiptLines: true,
+          },
+        }),
+      ]);
+
+      const inTransitMap = new Map();
+      for (const l of transferLines) {
+        const key = `${l.transfer.destinationId}:${l.variantId}`;
+        const delta = toBig(l.shipped, 6) - toBig(l.received, 6) - toBig(l.lossApproved, 6);
+        inTransitMap.set(key, (inTransitMap.get(key) ?? 0n) + delta);
+      }
+
+      const poPendingMap = new Map();
+      for (const l of purchaseLines) {
+        let done = 0n;
+        for (const r of l.receiptLines) {
+          done += toBig(r.accepted, 6) + toBig(r.damaged, 6) + toBig(r.rejected, 6);
+        }
+        const remaining = toBig(l.orderedQty, 6) - done;
+        if (remaining > 0n) {
+          const key = `${l.purchaseOrder.destinationId}:${l.variantId}`;
+          poPendingMap.set(key, (poPendingMap.get(key) ?? 0n) + remaining);
+        }
+      }
+
+      return rows.map((row) => {
+        const physical = toBig(row.physical, 6);
+        const damaged = toBig(row.damaged, 6);
+        const sellable = physical - damaged;
+        const key = `${row.godownId}:${row.variantId}`;
+        const inTransitBig = inTransitMap.get(key) ?? 0n;
+        const poPendingBig = poPendingMap.get(key) ?? 0n;
+        return {
+          companyId: row.companyId,
+          godown: row.godown.code,
+          sku: row.variant.sku,
+          sellable: formatDecimal(sellable > 0n ? sellable : 0n, 6),
+          reserved: decStr(row.reserved, 6),
+          damaged: decStr(row.damaged, 6),
+          inTransit: formatDecimal(inTransitBig > 0n ? inTransitBig : 0n, 6),
+          poPending: formatDecimal(poPendingBig > 0n ? poPendingBig : 0n, 6),
+        };
+      });
     },
 
     async appendMovement(movement) {

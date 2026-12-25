@@ -13,6 +13,7 @@ import 'screens/more_screen.dart';
 import 'screens/orders_screen.dart';
 import 'screens/parties_screen.dart';
 import 'screens/shell_screen.dart';
+import 'screens/signup_screen.dart';
 import 'screens/stock_screen.dart';
 import 'screens/sync_screen.dart';
 import 'screens/yard_screen.dart';
@@ -37,14 +38,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       final location = state.matchedLocation;
 
       if (session == null) {
-        return location == '/login' ? null : '/login';
+        return (location == '/login' || location == '/signup') ? null : '/login';
       }
 
       if (!session.isAuthorizedRole) {
         return location == '/denied' ? null : '/denied';
       }
 
-      if (location == '/login' || location == '/denied') {
+      if (location == '/login' || location == '/signup' || location == '/denied') {
         return '/home';
       }
 
@@ -54,6 +55,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/signup',
+        builder: (context, state) => const SignupScreen(),
       ),
       GoRoute(
         path: '/denied',
