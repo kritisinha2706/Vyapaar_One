@@ -26,9 +26,21 @@ export function createApp({
   postingWriter = null,
   checkReady = async () => false,
   tokenVerifier,
+  rateLimitMax,
   clock = () => new Date()
 }) {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (config.appEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '1mb' }));
   app.use(requestIdMiddleware);
@@ -73,6 +85,33 @@ export function createApp({
   });
 
   app.use('/health', createHealthRouter({ checkReady }));
+
+  if (!(config.appEnv === 'test' && rateLimitMax === undefined)) {
+    const windowMs = 60_000;
+    const maxRequests = rateLimitMax ?? 120;
+    const hits = new Map();
+    app.use('/v1', (req, _res, next) => {
+      const now = clock().getTime();
+      if (hits.size > 1000) {
+        for (const [k, entry] of hits) {
+          if (now >= entry.resetAt) hits.delete(k);
+        }
+      }
+      const key = req.ip || 'unknown';
+      const entry = hits.get(key);
+      if (!entry || now >= entry.resetAt) {
+        hits.set(key, { count: 1, resetAt: now + windowMs });
+        next();
+        return;
+      }
+      entry.count += 1;
+      if (entry.count > maxRequests) {
+        next(new AppError(429, 'RATE_LIMITED', 'Too many requests. Please try again shortly.'));
+        return;
+      }
+      next();
+    });
+  }
 
   const pilotService = createPilotService({
     pilotRepo,

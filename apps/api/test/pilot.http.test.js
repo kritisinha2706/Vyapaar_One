@@ -18,7 +18,8 @@ async function startTestServer({
   importMode = 'fixture',
   authMode = 'fixture',
   checkReady = async () => true,
-  initialNow = '2026-12-23T05:05:00Z'
+  initialNow = '2026-12-23T05:05:00Z',
+  rateLimitMax
 } = {}) {
   let currentNow = initialNow;
   const identityRepo = createMemoryIdentityRepo();
@@ -38,6 +39,7 @@ async function startTestServer({
     identityRepo,
     pilotRepo,
     checkReady,
+    rateLimitMax,
     clock: () => new Date(currentNow)
   });
 
@@ -448,6 +450,33 @@ describe('pilot HTTP API', () => {
         }
       });
       assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('sets security headers and rate-limits /v1 requests', async () => {
+    const ctx = await startTestServer({ rateLimitMax: 2 });
+    try {
+      const r1 = await fetch(`${ctx.baseUrl}/v1/dashboard?company=SS-DEMO`, {
+        headers: authHeader('fixture-owner')
+      });
+      assert.equal(r1.status, 409);
+      assert.equal(r1.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(r1.headers.get('x-frame-options'), 'DENY');
+      assert.equal(r1.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(r1.headers.get('x-powered-by'), null);
+
+      const r2 = await fetch(`${ctx.baseUrl}/v1/dashboard?company=SS-DEMO`, {
+        headers: authHeader('fixture-owner')
+      });
+      assert.equal(r2.status, 409);
+
+      const r3 = await fetch(`${ctx.baseUrl}/v1/dashboard?company=SS-DEMO`, {
+        headers: authHeader('fixture-owner')
+      });
+      assert.equal(r3.status, 429);
+      assert.equal((await r3.json()).code, 'RATE_LIMITED');
     } finally {
       await ctx.close();
     }

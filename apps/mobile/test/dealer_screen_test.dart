@@ -210,4 +210,63 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('shows empty state when catalogue is empty', (tester) async {
+    await _pumpDealerScreen(tester, catalogue: const []);
+    expect(
+      find.text('No products available in catalogue yet.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('dealer-submit-button')), findsNothing);
+  });
+
+  testWidgets('passes edited ship-to address and requested date on submit',
+      (tester) async {
+    String? sentAddress;
+    String? sentDate;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: DealerCheckoutScreen(
+          catalogue: _sampleCatalogue,
+          initialCart: [CartLine(item: _sampleCatalogue[0], quantity: 1)],
+          onSubmitWithDetails: (
+            lines, {
+            required shipToAddress,
+            required requestedDate,
+          }) async {
+            sentAddress = shipToAddress;
+            sentDate = requestedDate;
+            return 'ORD-2026-0099';
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final shipToFinder = find.byKey(const Key('dealer-ship-to-field'));
+    await tester.scrollUntilVisible(
+      shipToFinder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(shipToFinder, 'Plot 9, Bhubaneswar');
+    await tester.enterText(
+      find.byKey(const Key('dealer-requested-date-field')),
+      '2027-01-05',
+    );
+    final submitFinder = find.byKey(const Key('dealer-submit-button'));
+    await tester.scrollUntilVisible(
+      submitFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(submitFinder);
+    await tester.pumpAndSettle();
+
+    expect(sentAddress, 'Plot 9, Bhubaneswar');
+    expect(sentDate, '2027-01-05');
+    expect(find.text('Plot 9, Bhubaneswar'), findsOneWidget);
+    expect(find.text('2027-01-05'), findsOneWidget);
+  });
 }

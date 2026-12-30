@@ -255,7 +255,11 @@ class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
       data: (items) => DealerCheckoutScreen(
         catalogue: items,
         unresolvedCharges: const ['Freight (confirm before dispatch)'],
-        onSubmit: (lines) async {
+        onSubmitWithDetails: (
+          lines, {
+          required shipToAddress,
+          required requestedDate,
+        }) async {
           final payloadLines = lines
               .map((line) => <String, dynamic>{
                     'sku': line.item.sku,
@@ -267,8 +271,8 @@ class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
             'company': session.company,
             'partyCode': partyCode,
             'godown': godown,
-            'shipToAddress': 'Not specified',
-            'requestedDate': 'Not specified',
+            'shipToAddress': shipToAddress,
+            'requestedDate': requestedDate,
             'freightPayer': 'To-pay (dealer)',
             'lines': payloadLines,
           });
@@ -283,8 +287,8 @@ class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
                     company: session.company,
                     partyCode: partyCode,
                     lines: payloadLines,
-                    shipToAddress: 'Not specified',
-                    requestedDate: 'Not specified',
+                    shipToAddress: shipToAddress,
+                    requestedDate: requestedDate,
                     freightPayer: 'To-pay (dealer)',
                     godown: godown,
                     idempotencyKey: key,
