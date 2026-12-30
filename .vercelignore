@@ -1,0 +1,16 @@
+# Ignore non-web workspace dirs & large local build artifacts for CLI deploys
+apps/mobile/
+apps/api/
+apps/connector/
+packages/
+scripts/
+docs/
+node_modules/
+**/node_modules/
+**/dist/
+**/.dart_tool/
+**/build/
+**/.env
+**/.env.*
+!apps/web/.env.example
+.git/

@@ -274,19 +274,33 @@ export function createPgPilotRepo(pool) {
         }
         const batchId = batchRes.rows[0].id;
 
+        const existingIssuesRes = await client.query(
+          `SELECT kind, external_key, field, code, safe_detail
+           FROM import_issues
+           WHERE company_id = $1 AND batch_id = $2`,
+          [companyId, batchId]
+        );
+        const seen = new Set(
+          existingIssuesRes.rows.map((r) =>
+            JSON.stringify([r.kind, r.external_key ?? null, r.field ?? null, r.code, r.safe_detail])
+          )
+        );
+
         for (const issue of issues) {
+          const row = [
+            issue.kind ?? 'validation',
+            issue.externalKey ?? null,
+            issue.field ?? null,
+            issue.code ?? failureCode,
+            issue.safeDetail ?? failureCode,
+          ];
+          const key = JSON.stringify(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
           await client.query(
             `INSERT INTO import_issues (company_id, batch_id, kind, external_key, field, code, safe_detail)
              VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [
-              companyId,
-              batchId,
-              issue.kind ?? 'validation',
-              issue.externalKey ?? null,
-              issue.field ?? null,
-              issue.code ?? failureCode,
-              issue.safeDetail ?? failureCode,
-            ]
+            [companyId, batchId, ...row]
           );
         }
 
@@ -598,7 +612,7 @@ export function createMemoryPilotRepo(options = {}) {
       options.companies ?? [
         {
           id: '00000000-0000-4000-8000-000000000001',
-          code: 'SS-DEMO',
+          code: 'VYAPAAR-01',
           godowns: [{ id: '00000000-0000-4000-8000-000000000101', code: 'A' }],
           variants: [
             { id: '00000000-0000-4000-8000-000000000201', sku: 'T12' },
@@ -608,7 +622,7 @@ export function createMemoryPilotRepo(options = {}) {
         },
         {
           id: '00000000-0000-4000-8000-000000000002',
-          code: 'OTHER-CO',
+          code: 'MERIDIAN-02',
           godowns: [{ id: '00000000-0000-4000-8000-000000000102', code: 'Z' }],
           variants: [],
           parties: [],

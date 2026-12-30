@@ -223,5 +223,11 @@ describe('orders domain rules (S08)', () => {
     });
     assert.equal(staleRate.fresh, false);
     assert.ok(staleRate.reason);
+
+    const missingVersions = isQuoteFresh({
+      orderQuoteVersion: undefined,
+      currentPriceVersion: undefined,
+    });
+    assert.equal(missingVersions.fresh, false);
   });
 });

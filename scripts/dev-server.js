@@ -9,8 +9,10 @@ import { createMemoryOpsRepo } from '../apps/api/src/repositories/opsRepo.js';
 import { createMemoryFinanceRepo } from '../apps/api/src/repositories/financeRepo.js';
 import { createDealerAccessStore } from '../apps/api/src/routes/dealer.js';
 
-if (process.env.APP_ENV === 'production') {
-  console.error('Refusing to start dev-server.js when APP_ENV=production.');
+const appEnv = String(process.env.APP_ENV || '').trim().toLowerCase();
+const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+if (appEnv === 'production' || nodeEnv === 'production') {
+  console.error('Refusing to start dev-server.js in production (APP_ENV/NODE_ENV=production).');
   process.exit(1);
 }
 
@@ -18,17 +20,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const batchPath = path.resolve(__dirname, '../fixtures/batch.json');
 
-const SS_DEMO_COMPANY_ID = '00000000-0000-4000-8000-000000000001';
+const PRIMARY_COMPANY_ID = '00000000-0000-4000-8000-000000000001';
 const PORT = Number(process.env.PORT || 3000);
-const HOST = '0.0.0.0';
+const HOST = '127.0.0.1';
 
-async function seedDemoData({ pilotRepo, opsRepo }) {
+async function seedInitialData({ pilotRepo, opsRepo }) {
   const raw = await fs.readFile(batchPath, 'utf8');
   const batch = JSON.parse(raw);
   const digest = computeBatchDigest(batch);
 
   await pilotRepo.publishBatch({
-    companyId: SS_DEMO_COMPANY_ID,
+    companyId: PRIMARY_COMPANY_ID,
     batchKey: batch.batch,
     digest,
     cutoff: batch.cutoff,
@@ -50,7 +52,7 @@ async function seedDemoData({ pilotRepo, opsRepo }) {
   ];
   for (const item of openings) {
     opsRepo.setBalance({
-      companyId: SS_DEMO_COMPANY_ID,
+      companyId: PRIMARY_COMPANY_ID,
       godown: item.godown,
       sku: item.sku,
       sellable: item.sellable,
@@ -60,7 +62,7 @@ async function seedDemoData({ pilotRepo, opsRepo }) {
       poPending: '0',
     });
     opsRepo.appendMovement({
-      companyId: SS_DEMO_COMPANY_ID,
+      companyId: PRIMARY_COMPANY_ID,
       godown: item.godown,
       sku: item.sku,
       eventKey: opsRepo.nextId('opening'),
@@ -73,13 +75,13 @@ async function seedDemoData({ pilotRepo, opsRepo }) {
       damagedDelta: '0',
       inTransitDelta: '0',
       poPendingDelta: '0',
-      note: 'DEMO-001 seed',
+      note: 'INPROD-001 seed',
     });
   }
 
-  // Current prices for SS-DEMO variants (v1)
+  // Current prices for VYAPAAR-01 variants (v1)
   opsRepo.setPrice({
-    companyId: SS_DEMO_COMPANY_ID,
+    companyId: PRIMARY_COMPANY_ID,
     sku: 'T12',
     rate: '62.00',
     unit: 'kg',
@@ -88,7 +90,7 @@ async function seedDemoData({ pilotRepo, opsRepo }) {
     updatedAt: now,
   });
   opsRepo.setPrice({
-    companyId: SS_DEMO_COMPANY_ID,
+    companyId: PRIMARY_COMPANY_ID,
     sku: 'C50',
     rate: '380.00',
     unit: 'bag',
@@ -99,7 +101,7 @@ async function seedDemoData({ pilotRepo, opsRepo }) {
 
   // Dealer credit terms for D01
   opsRepo.setDealerTerms({
-    companyId: SS_DEMO_COMPANY_ID,
+    companyId: PRIMARY_COMPANY_ID,
     partyCode: 'D01',
     creditLimit: '500000.00',
     updatedBy: 'dev-server-seed',
@@ -114,7 +116,7 @@ async function main() {
   const financeRepo = createMemoryFinanceRepo();
   const dealerStore = createDealerAccessStore();
 
-  await seedDemoData({ pilotRepo, opsRepo });
+  await seedInitialData({ pilotRepo, opsRepo });
 
   const config = {
     appEnv: 'development',
@@ -138,10 +140,10 @@ async function main() {
   const server = app.listen(PORT, HOST, () => {
     console.log(
       JSON.stringify({
-        event: 'dev_demo_server_started',
+        event: 'dev_inproduction_server_started',
         host: HOST,
         port: PORT,
-        company: 'SS-DEMO',
+        company: 'VYAPAAR-01',
         authMode: config.authMode,
         importMode: config.importMode,
         postingEnabled: config.postingEnabled,
@@ -157,6 +159,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Failed to start dev-demo server:', err instanceof Error ? err.message : err);
+  console.error('Failed to start dev-inproduction server:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

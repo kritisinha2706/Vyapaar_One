@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authClient } from '../auth.js';
 
 async function fetchSessionWithToken() {
@@ -6,17 +6,15 @@ async function fetchSessionWithToken() {
   const user = sessionRes?.data?.user ?? null;
   if (!user) return null;
 
-  let token = '';
-  try {
-    const tokenRes = await authClient.token();
-    token = tokenRes?.data?.token ?? '';
-  } catch {
-    token = '';
+  const tokenRes = await authClient.token();
+  const token = tokenRes?.data?.token ?? '';
+  if (!token) {
+    throw new Error('Could not obtain a valid session token.');
   }
   return { user, token };
 }
 
-export function AuthPanel({ onAuthChange }) {
+export function AuthPanel({ onAuthChange, signOutSignal = 0 }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(Boolean(authClient));
   const [submitting, setSubmitting] = useState(false);
@@ -25,6 +23,26 @@ export function AuthPanel({ onAuthChange }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const lastAuthRef = useRef({ userId: null, token: '' });
+
+  function applyAuthState(authState) {
+    const nextUserId = authState?.user?.id ?? null;
+    const nextToken = authState?.token ?? '';
+    if (lastAuthRef.current.userId === nextUserId && lastAuthRef.current.token === nextToken) {
+      return;
+    }
+    lastAuthRef.current = { userId: nextUserId, token: nextToken };
+    setSession(authState);
+    onAuthChange?.(authState);
+  }
+
+  useEffect(() => {
+    if (signOutSignal > 0) {
+      lastAuthRef.current = { userId: null, token: '' };
+      setSession(null);
+      setError('');
+    }
+  }, [signOutSignal]);
 
   useEffect(() => {
     if (!authClient) return;
@@ -32,11 +50,11 @@ export function AuthPanel({ onAuthChange }) {
     fetchSessionWithToken()
       .then((authState) => {
         if (!active) return;
-        setSession(authState);
-        onAuthChange?.(authState);
+        applyAuthState(authState);
       })
       .catch((err) => {
         if (active) {
+          applyAuthState(null);
           setError(err instanceof Error ? err.message : 'Failed to load session.');
         }
       })
@@ -55,8 +73,7 @@ export function AuthPanel({ onAuthChange }) {
       fetchSessionWithToken()
         .then((authState) => {
           if (!active) return;
-          setSession(authState);
-          onAuthChange?.(authState);
+          applyAuthState(authState);
         })
         .catch(() => {
           // Keep existing state on transient refresh failure; next tick/focus will retry.
@@ -97,8 +114,7 @@ export function AuthPanel({ onAuthChange }) {
       }
 
       const authState = await fetchSessionWithToken();
-      setSession(authState);
-      onAuthChange?.(authState);
+      applyAuthState(authState);
       setPassword('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -112,8 +128,7 @@ export function AuthPanel({ onAuthChange }) {
     setSubmitting(true);
     try {
       await authClient.signOut();
-      setSession(null);
-      onAuthChange?.(null);
+      applyAuthState(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-out failed.');
     } finally {

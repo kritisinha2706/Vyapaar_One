@@ -48,14 +48,36 @@ async function requireMembership(req, identityRepo, companyCode, allowedRoles) {
     throw new AppError(403, 'FORBIDDEN', 'Role is not permitted for this operation.');
   }
 
+  const allLocations = resolved.membership.allLocations !== false;
+  let allowedGodowns = null;
+  if (!allLocations) {
+    const idSet = new Set(resolved.godownIds ?? []);
+    const ctx = idSet.size > 0 && typeof identityRepo.listCompanyContext === 'function'
+      ? await identityRepo.listCompanyContext({ companyCode })
+      : null;
+    allowedGodowns = new Set(
+      (ctx?.godowns ?? []).filter((g) => idSet.has(g.id)).map((g) => g.code)
+    );
+  }
+
   return {
     companyId: resolved.company.id,
     role: resolved.membership.role,
     actorRef: resolved.user.authSubject,
+    allLocations,
+    allowedGodowns,
   };
 }
 
-export function createOpsRouter({ identityRepo, inventoryService, ordersService }) {
+function assertGodownAllowed(m, godown) {
+  if (m.allLocations) return;
+  const code = typeof godown === 'string' ? godown.trim() : '';
+  if (!code || !m.allowedGodowns.has(code)) {
+    throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested godown.');
+  }
+}
+
+export function createOpsRouter({ identityRepo, inventoryService, ordersService, opsRepo = null }) {
   const router = Router();
 
   // --- Inventory (S07) ---
@@ -63,12 +85,17 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, READ_ROLES);
+      const godown = optionalQuery(req, 'godown');
+      if (godown) assertGodownAllowed(m, godown);
       const result = await inventoryService.listBalances({
         companyId: m.companyId,
-        godown: optionalQuery(req, 'godown'),
+        godown,
         sku: optionalQuery(req, 'sku'),
       });
-      res.status(200).json({ company: companyCode, ...result });
+      const items = m.allLocations
+        ? result.items
+        : result.items.filter((item) => m.allowedGodowns.has(item.godown));
+      res.status(200).json({ company: companyCode, ...result, items });
     } catch (err) {
       next(err);
     }
@@ -78,12 +105,17 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, READ_ROLES);
+      const godown = optionalQuery(req, 'godown');
+      if (godown) assertGodownAllowed(m, godown);
       const result = await inventoryService.listMovements({
         companyId: m.companyId,
-        godown: optionalQuery(req, 'godown'),
+        godown,
         sku: optionalQuery(req, 'sku'),
       });
-      res.status(200).json({ company: companyCode, ...result });
+      const items = m.allLocations
+        ? result.items
+        : result.items.filter((item) => m.allowedGodowns.has(item.godown));
+      res.status(200).json({ company: companyCode, ...result, items });
     } catch (err) {
       next(err);
     }
@@ -93,9 +125,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await inventoryService.recordOpening({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -108,9 +141,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await inventoryService.recordDamage({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);
@@ -123,9 +157,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await inventoryService.disposeDamage({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);
@@ -138,6 +173,9 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      if (!m.allLocations) {
+        throw new AppError(403, 'FORBIDDEN', 'Full-location access is required for rebuild-check.');
+      }
       const result = await inventoryService.rebuildCheck({ companyId: m.companyId });
       res.status(200).json(result);
     } catch (err) {
@@ -149,9 +187,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await inventoryService.createPurchaseOrder({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -164,10 +203,17 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      if (!m.allLocations) {
+        const po = opsRepo ? await opsRepo.getPurchaseOrder(m.companyId, req.params.id) : null;
+        if (!po) {
+          throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested purchase order.');
+        }
+        assertGodownAllowed(m, po.godown);
+      }
       const result = await inventoryService.receivePurchaseOrder({
+        ...req.body,
         companyId: m.companyId,
         poId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -180,9 +226,11 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.sourceGodown);
+      assertGodownAllowed(m, req.body?.destinationGodown);
       const result = await inventoryService.createTransfer({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -195,10 +243,17 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      if (!m.allLocations) {
+        const trf = opsRepo ? await opsRepo.getTransfer(m.companyId, req.params.id) : null;
+        if (!trf) {
+          throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested transfer.');
+        }
+        assertGodownAllowed(m, trf.sourceGodown);
+      }
       const result = await inventoryService.shipTransfer({
+        ...req.body,
         companyId: m.companyId,
         transferId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);
@@ -211,10 +266,17 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      if (!m.allLocations) {
+        const trf = opsRepo ? await opsRepo.getTransfer(m.companyId, req.params.id) : null;
+        if (!trf) {
+          throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested transfer.');
+        }
+        assertGodownAllowed(m, trf.destinationGodown);
+      }
       const result = await inventoryService.receiveTransfer({
+        ...req.body,
         companyId: m.companyId,
         transferId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);
@@ -227,9 +289,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await inventoryService.createCount({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -242,6 +305,13 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, INVENTORY_WRITE_ROLES);
+      if (!m.allLocations) {
+        const count = opsRepo ? await opsRepo.getCount(m.companyId, req.params.id) : null;
+        if (!count) {
+          throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested stock count.');
+        }
+        assertGodownAllowed(m, count.godown);
+      }
       const result = await inventoryService.approveCount({
         companyId: m.companyId,
         countId: req.params.id,
@@ -263,7 +333,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
         partyCode: optionalQuery(req, 'party'),
         status: optionalQuery(req, 'status'),
       });
-      res.status(200).json({ company: companyCode, ...result });
+      const items = m.allLocations
+        ? result.items
+        : result.items.filter((o) => m.allowedGodowns.has(o.godown));
+      res.status(200).json({ company: companyCode, ...result, items });
     } catch (err) {
       next(err);
     }
@@ -277,6 +350,7 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
         companyId: m.companyId,
         orderId: req.params.id,
       });
+      assertGodownAllowed(m, result.order?.godown);
       res.status(200).json(result);
     } catch (err) {
       next(err);
@@ -287,9 +361,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, ORDER_WRITE_ROLES);
+      assertGodownAllowed(m, req.body?.godown);
       const result = await ordersService.createOrder({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
         idempotencyKey: getIdempotencyKey(req),
       });
@@ -303,6 +378,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, ORDER_WRITE_ROLES);
+      if (!m.allLocations) {
+        const existing = await ordersService.getOrder({ companyId: m.companyId, orderId: req.params.id });
+        assertGodownAllowed(m, existing.order?.godown);
+      }
       const result = await ordersService.submitOrder({
         companyId: m.companyId,
         orderId: req.params.id,
@@ -320,6 +399,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, ORDER_APPROVE_ROLES);
+      if (!m.allLocations) {
+        const existing = await ordersService.getOrder({ companyId: m.companyId, orderId: req.params.id });
+        assertGodownAllowed(m, existing.order?.godown);
+      }
       const result = await ordersService.approveOrder({
         companyId: m.companyId,
         orderId: req.params.id,
@@ -339,6 +422,10 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, ORDER_WRITE_ROLES);
+      if (!m.allLocations) {
+        const existing = await ordersService.getOrder({ companyId: m.companyId, orderId: req.params.id });
+        assertGodownAllowed(m, existing.order?.godown);
+      }
       const result = await ordersService.cancelRemainder({
         companyId: m.companyId,
         orderId: req.params.id,
@@ -358,8 +445,8 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, OWNER_ONLY);
       const result = await ordersService.setPrice({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);
@@ -373,8 +460,8 @@ export function createOpsRouter({ identityRepo, inventoryService, ordersService 
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, OWNER_ONLY);
       const result = await ordersService.setDealerTerms({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(200).json(result);

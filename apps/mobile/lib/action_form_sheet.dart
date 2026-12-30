@@ -146,10 +146,11 @@ class _ActionFormSheetState extends State<_ActionFormSheet> {
         _error = err.message;
         _submitting = false;
       });
-    } catch (_) {
+    } catch (err) {
       if (!mounted) return;
+      final detail = err.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
       setState(() {
-        _error = 'Request failed. Please try again.';
+        _error = detail.isNotEmpty ? detail : 'Request failed. Please try again.';
         _submitting = false;
       });
     }

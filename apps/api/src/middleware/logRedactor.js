@@ -17,6 +17,11 @@ const SENSITIVE_KEYS = new Set([
   'cookie',
   'set-cookie',
   'x-api-key',
+  'apikey',
+  'api_key',
+  'access_token',
+  'refresh_token',
+  'id_token',
   'gstin',
   'phone',
 ]);

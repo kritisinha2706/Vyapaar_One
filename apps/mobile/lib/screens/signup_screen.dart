@@ -123,7 +123,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'SS Associate · Vyapaar One',
+                      'VyapaarOne',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -135,7 +135,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Create your account to get started.',
+                'All-in-One Business Management · Create your account to get started.',
                 style: TextStyle(color: AppTokens.muted, fontSize: 14),
               ),
               const SizedBox(height: 20),

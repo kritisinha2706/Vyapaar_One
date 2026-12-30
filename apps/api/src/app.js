@@ -89,6 +89,7 @@ export function createApp({
   if (!(config.appEnv === 'test' && rateLimitMax === undefined)) {
     const windowMs = 60_000;
     const maxRequests = rateLimitMax ?? 120;
+    const maxEntries = 5_000;
     const hits = new Map();
     app.use('/v1', (req, _res, next) => {
       const now = clock().getTime();
@@ -100,6 +101,11 @@ export function createApp({
       const key = req.ip || 'unknown';
       const entry = hits.get(key);
       if (!entry || now >= entry.resetAt) {
+        if (!entry) {
+          while (hits.size >= maxEntries) {
+            hits.delete(hits.keys().next().value);
+          }
+        }
         hits.set(key, { count: 1, resetAt: now + windowMs });
         next();
         return;
@@ -127,10 +133,11 @@ export function createApp({
 
   app.use('/v1', authMiddleware, createPilotRouter({ config, identityRepo, pilotService }));
 
+  let ordersService = null;
   if (opsRepo) {
     const inventoryService = createInventoryService({ opsRepo, clock });
-    const ordersService = createOrdersService({ opsRepo, clock });
-    app.use('/v1', authMiddleware, createOpsRouter({ identityRepo, inventoryService, ordersService }));
+    ordersService = createOrdersService({ opsRepo, clock });
+    app.use('/v1', authMiddleware, createOpsRouter({ identityRepo, inventoryService, ordersService, opsRepo }));
   }
 
   if (financeRepo && opsRepo) {
@@ -141,11 +148,11 @@ export function createApp({
       postingWriter,
       clock
     });
-    app.use('/v1', authMiddleware, createFinanceRouter({ identityRepo, dispatchService, accountingService }));
+    app.use('/v1', authMiddleware, createFinanceRouter({ identityRepo, dispatchService, accountingService, opsRepo }));
   }
 
   if (dealerStore && opsRepo) {
-    app.use('/v1/dealer', authMiddleware, createDealerRouter({ identityRepo, opsRepo, dealerStore, clock }));
+    app.use('/v1/dealer', authMiddleware, createDealerRouter({ identityRepo, opsRepo, dealerStore, ordersService, clock }));
   }
 
   if (membershipRepo) {

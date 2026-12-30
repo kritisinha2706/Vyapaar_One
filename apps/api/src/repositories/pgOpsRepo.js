@@ -91,7 +91,8 @@ async function computePoPending(db, companyId, godownId, variantId) {
   for (const l of lines) {
     let done = 0n;
     for (const r of l.receiptLines) {
-      done += toBig(r.accepted, 6) + toBig(r.damaged, 6) + toBig(r.rejected, 6);
+      // damaged is a subset of accepted (CHECK damaged <= accepted).
+      done += toBig(r.accepted, 6) + toBig(r.rejected, 6);
     }
     const remaining = toBig(l.orderedQty, 6) - done;
     if (remaining > 0n) total += remaining;
@@ -140,11 +141,12 @@ function mapOrderRow(row) {
     }
     const unitRate = decStr(l.rateSnapshot, 6);
     const lineAmount = formatDecimal(lineAmtBig, 2);
-    const reservedBig = (l.reservations ?? []).reduce(
-      (sum, r) => sum + toBig(r.allocated, 6) - toBig(r.consumed, 6) - toBig(r.released, 6),
+    const parsedPriceVer = /^v(\d+)$/.exec(l.priceRef ?? '');
+    // Gross active reservation (allocated - released) so services compute remaining = reservedQty - shippedQty.
+    const grossReservedBig = (l.reservations ?? []).reduce(
+      (sum, r) => sum + toBig(r.allocated, 6) - toBig(r.released, 6),
       0n
     );
-    const parsedPriceVer = /^v(\d+)$/.exec(l.priceRef ?? '');
     return {
       id: l.id,
       sku: l.variant.sku,
@@ -155,7 +157,7 @@ function mapOrderRow(row) {
       priceVersion: parsedPriceVer ? Number.parseInt(parsedPriceVer[1], 10) : (l.priceVersion ?? 1),
       lineAmount,
       amount: lineAmount,
-      reservedQty: formatDecimal(reservedBig > 0n ? reservedBig : 0n, 6),
+      reservedQty: formatDecimal(grossReservedBig > 0n ? grossReservedBig : 0n, 6),
       shippedQty: decStr(l.approvedQty, 6),
       fulfilledQty: decStr(l.approvedQty, 6),
       cancelledQty: decStr(l.cancelledQty, 6),
@@ -173,6 +175,9 @@ function mapOrderRow(row) {
     number: row.number,
     partyCode: row.party.code,
     godown: godownCode,
+    shipToAddress: row.shipToSnapshot?.address ?? null,
+    requestedDate: row.requestedDate instanceof Date ? row.requestedDate.toISOString().slice(0, 10) : null,
+    freightPayer: row.freightPayer ?? null,
     status: row.status,
     totalAmount,
     reservedAmount: activeExposure,
@@ -206,8 +211,24 @@ export function createPgOpsRepo(prisma) {
 
     async getBalance(companyId, godownCode, sku) {
       const client = db();
-      const godown = await resolveGodown(client, companyId, godownCode);
-      const variant = await resolveVariant(client, companyId, sku);
+      const godown = await client.godown.findUnique({
+        where: { companyId_code: { companyId, code: godownCode } },
+      });
+      const variant = await client.variant.findUnique({
+        where: { companyId_sku: { companyId, sku } },
+      });
+      if (!godown || !variant) {
+        return {
+          companyId,
+          godown: godownCode,
+          sku,
+          sellable: '0.000000',
+          reserved: '0.000000',
+          damaged: '0.000000',
+          inTransit: '0.000000',
+          poPending: '0.000000',
+        };
+      }
       const row = await client.balance.findUnique({
         where: { companyId_godownId_variantId: { companyId, godownId: godown.id, variantId: variant.id } },
         include: { godown: true, variant: true },
@@ -307,7 +328,7 @@ export function createPgOpsRepo(prisma) {
       for (const l of purchaseLines) {
         let done = 0n;
         for (const r of l.receiptLines) {
-          done += toBig(r.accepted, 6) + toBig(r.damaged, 6) + toBig(r.rejected, 6);
+          done += toBig(r.accepted, 6) + toBig(r.rejected, 6);
         }
         const remaining = toBig(l.orderedQty, 6) - done;
         if (remaining > 0n) {
@@ -384,7 +405,7 @@ export function createPgOpsRepo(prisma) {
       };
     },
 
-    async listMovements({ companyId, godown, sku }) {
+    async listMovements({ companyId, godown, sku, limit }) {
       const client = db();
       const rows = await client.movement.findMany({
         where: {
@@ -394,7 +415,7 @@ export function createPgOpsRepo(prisma) {
         },
         include: { godown: true, variant: true, actor: { include: { user: true } } },
         orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
-        take: 200,
+        ...(Number.isSafeInteger(limit) && limit > 0 ? { take: limit } : {}),
       });
       return rows.map((m) => ({
         id: m.id,
@@ -590,6 +611,10 @@ export function createPgOpsRepo(prisma) {
       });
 
       const dbStatus = mapTransferStatusToDb(trf.status);
+      // migration 0002 enforces CHECK (shipped > 0), so DRAFT transfers store planned qty in shipped.
+      const shippedValue = toBig(trf.shipped ?? 0, 6) > 0n
+        ? decStr(trf.shipped, 6)
+        : decStr(trf.qty, 6);
       if (existing) {
         const updated = await client.transfer.update({
           where: { companyId_id: { companyId: trf.companyId, id: trf.id } },
@@ -599,7 +624,7 @@ export function createPgOpsRepo(prisma) {
           await client.transferLine.update({
             where: { companyId_id: { companyId: trf.companyId, id: existing.lines[0].id } },
             data: {
-              shipped: decStr(trf.shipped ?? trf.qty, 6),
+              shipped: shippedValue,
               received: decStr(trf.receivedQty ?? trf.received ?? 0, 6),
               lossApproved: decStr(trf.lossQty ?? trf.lossApproved ?? 0, 6),
             },
@@ -619,7 +644,7 @@ export function createPgOpsRepo(prisma) {
             create: {
               companyId: trf.companyId,
               variantId: variant.id,
-              shipped: decStr(trf.shipped ?? trf.qty, 6),
+              shipped: shippedValue,
               received: decStr(trf.receivedQty ?? trf.received ?? 0, 6),
               lossApproved: decStr(trf.lossQty ?? trf.lossApproved ?? 0, 6),
             },
@@ -636,11 +661,15 @@ export function createPgOpsRepo(prisma) {
         include: { source: true, destination: true, lines: { include: { variant: true } } },
       });
       if (!row) return null;
+      const status = mapTransferStatusFromDb(row.status);
       const line = row.lines[0];
-      const shippedBig = line ? toBig(line.shipped, 6) : 0n;
+      const lineQtyBig = line ? toBig(line.shipped, 6) : 0n;
       const receivedBig = line ? toBig(line.received, 6) : 0n;
       const lossBig = line ? toBig(line.lossApproved, 6) : 0n;
-      const inTransitBig = shippedBig - receivedBig - lossBig;
+      const isDraft = status === 'CREATED';
+      const shippedBig = isDraft ? 0n : lineQtyBig;
+      const inTransitBig = isDraft ? 0n : lineQtyBig - receivedBig - lossBig;
+      const qtyStr = formatDecimal(lineQtyBig, 6);
       const shippedStr = formatDecimal(shippedBig, 6);
       const receivedStr = formatDecimal(receivedBig, 6);
       const lossStr = formatDecimal(lossBig, 6);
@@ -650,7 +679,7 @@ export function createPgOpsRepo(prisma) {
         sourceGodown: row.source.code,
         destinationGodown: row.destination.code,
         sku: line?.variant?.sku ?? '',
-        qty: shippedStr,
+        qty: qtyStr,
         shipped: shippedStr,
         received: receivedStr,
         receivedQty: receivedStr,
@@ -658,7 +687,7 @@ export function createPgOpsRepo(prisma) {
         lossApproved: lossStr,
         lossQty: lossStr,
         inTransit: formatDecimal(inTransitBig > 0n ? inTransitBig : 0n, 6),
-        status: mapTransferStatusFromDb(row.status),
+        status,
         version: row.version,
       };
     },
@@ -739,16 +768,19 @@ export function createPgOpsRepo(prisma) {
 
     async getPrice(companyId, sku) {
       const client = db();
-      const variant = await resolveVariant(client, companyId, sku);
+      const variant = await client.variant.findUnique({
+        where: { companyId_sku: { companyId, sku } },
+      });
+      if (!variant) return null;
       const row = await client.price.findFirst({
         where: { companyId, variantId: variant.id, endsAt: null },
-        orderBy: { startsAt: 'desc' },
+        orderBy: [{ version: 'desc' }, { startsAt: 'desc' }],
       });
       if (!row) return null;
       return {
         companyId,
         sku,
-        rate: decStr(row.rate, 6),
+        rate: decStr(row.rate, 2),
         unit: row.unit,
         effectiveFrom: row.startsAt.toISOString(),
         version: row.version,
@@ -759,6 +791,11 @@ export function createPgOpsRepo(prisma) {
       const client = db();
       const variant = await resolveVariant(client, price.companyId, price.sku, price.unit ?? 'MT');
       const priceList = await resolveDefaultPriceList(client, price.companyId);
+      const latest = await client.price.findFirst({
+        where: { companyId: price.companyId, variantId: variant.id },
+        orderBy: [{ version: 'desc' }, { startsAt: 'desc' }],
+      });
+      const nextVersion = (latest?.version ?? 0) + 1;
       const now = new Date();
       await client.price.updateMany({
         where: { companyId: price.companyId, variantId: variant.id, endsAt: null },
@@ -772,12 +809,13 @@ export function createPgOpsRepo(prisma) {
           rate: decStr(price.rate, 6),
           unit: price.unit ?? variant.baseUnit,
           startsAt: new Date(price.effectiveFrom ?? now),
+          version: nextVersion,
         },
       });
       return {
         companyId: price.companyId,
         sku: price.sku,
-        rate: decStr(created.rate, 6),
+        rate: decStr(created.rate, 2),
         unit: created.unit,
         effectiveFrom: created.startsAt.toISOString(),
         version: created.version,
@@ -786,7 +824,12 @@ export function createPgOpsRepo(prisma) {
 
     async getDealerTerms(companyId, partyCode) {
       const client = db();
-      const party = await resolveParty(client, companyId, partyCode);
+      const party = await client.party.findUnique({
+        where: { companyId_code: { companyId, code: partyCode } },
+      });
+      if (!party) {
+        return { companyId, partyCode, creditLimit: '0.00', creditDays: 0, overrideAllowed: false };
+      }
       const row = await client.dealerTerm.findFirst({
         where: { companyId, partyId: party.id, effectiveTo: null },
         orderBy: { effectiveFrom: 'desc' },
@@ -882,9 +925,22 @@ export function createPgOpsRepo(prisma) {
             number: order.number ?? order.id,
             submittedBy,
             channel: 'OFFICE',
-            shipToSnapshot: { godown: godown.code },
-            requestedDate: new Date(),
-            freightPayer: 'BUYER',
+            shipToSnapshot: {
+              godown: godown.code,
+              ...(typeof order.shipToAddress === 'string' && order.shipToAddress.trim()
+                ? { address: order.shipToAddress.trim() }
+                : {}),
+            },
+            requestedDate:
+              typeof order.requestedDate === 'string' &&
+              order.requestedDate.trim() &&
+              !Number.isNaN(Date.parse(order.requestedDate.trim()))
+                ? new Date(order.requestedDate.trim())
+                : new Date(),
+            freightPayer:
+              typeof order.freightPayer === 'string' && order.freightPayer.trim()
+                ? order.freightPayer.trim()
+                : 'BUYER',
             status: order.status,
             lines: { create: lineCreates },
           },
@@ -918,16 +974,7 @@ export function createPgOpsRepo(prisma) {
         const line = existing.lines.find((el) => el.variant.sku === r.sku) ?? existing.lines[0];
         if (!line) continue;
         const existingRes = line.reservations.find((er) => er.id === r.id);
-        if (existingRes) {
-          await client.reservation.update({
-            where: { companyId_id: { companyId: order.companyId, id: r.id } },
-            data: {
-              allocated: decStr(r.qty, 6),
-              released: (r.active ?? true) ? '0.000000' : decStr(existingRes.allocated, 6),
-              version: { increment: 1 },
-            },
-          });
-        } else {
+        if (!existingRes) {
           await client.reservation.create({
             data: {
               id: r.id ?? randomUUID(),
@@ -937,6 +984,41 @@ export function createPgOpsRepo(prisma) {
               allocated: decStr(r.qty, 6),
             },
           });
+        }
+      }
+
+      // Sync Reservation consumed/released from line shippedQty/cancelledQty.
+      for (const l of order.lines ?? []) {
+        const existingLine = existing.lines.find((el) => (l.id && el.id === l.id) || el.variant.sku === l.sku);
+        if (!existingLine || existingLine.reservations.length === 0) continue;
+        let shippedLeft = toBig(l.shippedQty ?? l.fulfilledQty ?? 0, 6);
+        let cancelledLeft = toBig(l.cancelledQty ?? 0, 6);
+        for (const er of existingLine.reservations) {
+          const explicitInactive = (order.reservations ?? []).some((r) => r.id === er.id && r.active === false);
+          const allocatedBig = toBig(er.allocated, 6);
+          const prevConsumed = toBig(er.consumed, 6);
+          const prevReleased = toBig(er.released, 6);
+          const maxConsumed = allocatedBig - prevReleased;
+          let nextConsumed = shippedLeft < maxConsumed ? shippedLeft : maxConsumed;
+          if (nextConsumed < prevConsumed) nextConsumed = prevConsumed;
+          shippedLeft -= nextConsumed > shippedLeft ? shippedLeft : nextConsumed;
+          const maxReleased = allocatedBig - nextConsumed;
+          let nextReleased = explicitInactive
+            ? maxReleased
+            : (cancelledLeft < maxReleased ? cancelledLeft : maxReleased);
+          if (nextReleased < prevReleased) nextReleased = prevReleased;
+          if (nextReleased > maxReleased) nextReleased = maxReleased;
+          cancelledLeft -= nextReleased > cancelledLeft ? cancelledLeft : nextReleased;
+          if (nextConsumed !== prevConsumed || nextReleased !== prevReleased) {
+            await client.reservation.update({
+              where: { companyId_id: { companyId: order.companyId, id: er.id } },
+              data: {
+                consumed: formatDecimal(nextConsumed, 6),
+                released: formatDecimal(nextReleased, 6),
+                version: { increment: 1 },
+              },
+            });
+          }
         }
       }
 

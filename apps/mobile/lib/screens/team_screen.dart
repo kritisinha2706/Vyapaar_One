@@ -164,6 +164,9 @@ class TeamScreen extends ConsumerWidget {
         ),
       ],
       onSubmit: (v) async {
+        final expectedVersion = m['version'] is int
+            ? m['version'] as int
+            : int.tryParse('${m['version'] ?? ''}');
         await _client(ref).updateMembership(
           token: session.token,
           company: session.company,
@@ -173,6 +176,7 @@ class TeamScreen extends ConsumerWidget {
             'active': v['active'] == 'true',
             'allLocations': v['allLocations'] == 'true',
             'godownCodes': _parseGodowns(v['godownCodes'] ?? ''),
+            if (expectedVersion != null) 'expectedVersion': expectedVersion,
           },
         );
       },
@@ -193,6 +197,26 @@ class TeamScreen extends ConsumerWidget {
     ScopeKey scope,
     Map<String, dynamic> m,
   ) async {
+    final label = (m['displayName'] ?? m['authSubject'] ?? m['id']).toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Revoke membership?'),
+        content: Text('Remove access for $label in ${session.company}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTokens.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
     try {
       await _client(ref).revokeMembership(
         token: session.token,

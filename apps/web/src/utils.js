@@ -186,6 +186,11 @@ const FAILURE_COPY = {
     explanation: 'A newer snapshot is already published, so this older batch cannot replace it.',
     nextAction: 'Verify the source cutoff date before sending a newer export.',
   },
+  STALE_CUTOFF: {
+    title: 'Older cutoff rejected',
+    explanation: 'A newer snapshot is already published, so this older batch cannot replace it.',
+    nextAction: 'Verify the source cutoff date before sending a newer export.',
+  },
   FUTURE_CUTOFF: {
     title: 'Future cutoff rejected',
     explanation: 'The batch cutoff timestamp is ahead of the server business clock.',

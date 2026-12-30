@@ -20,69 +20,69 @@ export async function seedDatabase(pool, env = process.env.APP_ENV) {
     await client.query('BEGIN');
 
     // Companies
-    const ssDemo = await client.query(
+    const primaryCo = await client.query(
       `INSERT INTO companies (code, display_name, time_zone, currency, active)
        VALUES ($1, $2, 'Asia/Kolkata', 'INR', TRUE)
        ON CONFLICT (code) DO UPDATE SET display_name = EXCLUDED.display_name
        RETURNING id`,
-      ['SS-DEMO', 'SS Associate Demo']
+      ['VYAPAAR-01', 'VyapaarOne']
     );
-    const otherCo = await client.query(
+    const altCo = await client.query(
       `INSERT INTO companies (code, display_name, time_zone, currency, active)
        VALUES ($1, $2, 'Asia/Kolkata', 'INR', TRUE)
        ON CONFLICT (code) DO UPDATE SET display_name = EXCLUDED.display_name
        RETURNING id`,
-      ['OTHER-CO', 'Unrelated Demo Co']
+      ['MERIDIAN-02', 'Meridian Retail']
     );
 
-    const ssDemoId = ssDemo.rows[0].id;
-    const otherCoId = otherCo.rows[0].id;
+    const primaryCoId = primaryCo.rows[0].id;
+    const altCoId = altCo.rows[0].id;
 
     // Branches & Godowns
-    const ssMainBranch = await client.query(
+    const primaryMainBranch = await client.query(
       `INSERT INTO branches (company_id, code, name, active)
        VALUES ($1, 'MAIN', 'Main Branch', TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
-      [ssDemoId]
+      [primaryCoId]
     );
     await client.query(
       `INSERT INTO godowns (company_id, branch_id, code, name, active)
        VALUES ($1, $2, 'A', 'Yard A', TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET name = EXCLUDED.name`,
-      [ssDemoId, ssMainBranch.rows[0].id]
+      [primaryCoId, primaryMainBranch.rows[0].id]
     );
 
-    const otherMainBranch = await client.query(
+    const altMainBranch = await client.query(
       `INSERT INTO branches (company_id, code, name, active)
        VALUES ($1, 'MAIN', 'Main Branch', TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
-      [otherCoId]
+      [altCoId]
     );
     await client.query(
       `INSERT INTO godowns (company_id, branch_id, code, name, active)
        VALUES ($1, $2, 'Z', 'Yard Z', TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET name = EXCLUDED.name`,
-      [otherCoId, otherMainBranch.rows[0].id]
+      [altCoId, altMainBranch.rows[0].id]
     );
 
-    // Variants for SS-DEMO
+    // Variants for VYAPAAR-01
     await client.query(
       `INSERT INTO variants (company_id, sku, brand, category, base_unit, active)
        VALUES
-         ($1, 'T12', 'Demo Steel', 'TMT', 'kg', TRUE),
-         ($1, 'C50', 'Demo Cement', 'Cement', 'bag', TRUE)
+         ($1, 'T12', 'VyapaarOne Core', 'TMT', 'kg', TRUE),
+         ($1, 'C50', 'VyapaarOne Supply', 'Cement', 'bag', TRUE)
        ON CONFLICT (company_id, sku) DO UPDATE SET base_unit = EXCLUDED.base_unit`,
-      [ssDemoId]
+      [primaryCoId]
     );
 
-    // Party for SS-DEMO
+    // Party for VYAPAAR-01
     await client.query(
       `INSERT INTO parties (company_id, code, legal_name, kind, active)
-       VALUES ($1, 'D01', 'Demo Dealer 01', 'customer', TRUE)
+       VALUES ($1, 'D01', 'Apex Traders', 'customer', TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET legal_name = EXCLUDED.legal_name`,
-      [ssDemoId]
+      [primaryCoId]
     );
 
     // Users (synthetic human identities only)
@@ -108,10 +108,10 @@ export async function seedDatabase(pool, env = process.env.APP_ENV) {
 
     // Memberships
     const memberships = [
-      [ssDemoId, userIds.get('fixture-owner'), 'OWNER', true, true],
-      [ssDemoId, userIds.get('fixture-accountant'), 'ACCOUNTANT', true, true],
-      [otherCoId, userIds.get('fixture-other-owner'), 'OWNER', true, true],
-      [ssDemoId, userIds.get('fixture-disabled'), 'OWNER', false, true],
+      [primaryCoId, userIds.get('fixture-owner'), 'OWNER', true, true],
+      [primaryCoId, userIds.get('fixture-accountant'), 'ACCOUNTANT', true, true],
+      [altCoId, userIds.get('fixture-other-owner'), 'OWNER', true, true],
+      [primaryCoId, userIds.get('fixture-disabled'), 'OWNER', false, true],
       // fixture-unauth intentionally has no memberships
     ];
 
@@ -127,7 +127,7 @@ export async function seedDatabase(pool, env = process.env.APP_ENV) {
 
     await client.query('COMMIT');
     return {
-      companies: ['SS-DEMO', 'OTHER-CO'],
+      companies: ['VYAPAAR-01', 'MERIDIAN-02'],
       users: usersToSeed.map(([subject]) => subject),
     };
   } catch (err) {

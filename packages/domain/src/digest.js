@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 
 export function canonicalJson(value) {
   if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+    return `[${value.map((item) => (item === undefined ? 'null' : canonicalJson(item))).join(',')}]`;
+  }
+  if (value instanceof Date) {
+    return JSON.stringify(value.toISOString());
   }
   if (value !== null && typeof value === 'object') {
-    const keys = Object.keys(value).sort();
+    const keys = Object.keys(value).sort().filter((key) => value[key] !== undefined);
     const entries = keys.map(
       (key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`,
     );

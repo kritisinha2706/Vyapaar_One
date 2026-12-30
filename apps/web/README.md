@@ -1,6 +1,6 @@
-# SS Associate · Office Review UI (`apps/web`)
+# VyapaarOne · All-in-One Business Management (`apps/web`)
 
-Minimal React 19 + Vite + TanStack Query office review interface for ticket **S05**.
+React 19 + Vite + TanStack Query workspace for inventory, orders, billing, payments, and team operations.
 
 ## Setup & Commands
 
@@ -20,11 +20,11 @@ Set `VITE_API_BASE_URL` in `.env.local` if the API is not running at the default
 VITE_API_BASE_URL=http://localhost:3000
 ```
 
-## Local Fixture Actors (Demo mode)
+## Local Actors (In production mode)
 
-- `fixture-owner` — owner access to `SS-DEMO`
-- `fixture-accountant` — accountant access to `SS-DEMO`
-- `fixture-other-owner` — owner access to `OTHER-CO`
+- `fixture-owner` — owner access to `VYAPAAR-01`
+- `fixture-accountant` — accountant access to `VYAPAAR-01`
+- `fixture-other-owner` — owner access to `MERIDIAN-02`
 - `fixture-disabled` — disabled membership (verifies `403` denial)
 - `fixture-unauth` — unauthenticated token (verifies `401` denial)
 

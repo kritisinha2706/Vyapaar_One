@@ -30,6 +30,26 @@ export function errorHandler(err, req, res, _next) {
     return;
   }
 
+  if (err?.code === 'P2002') {
+    res.status(409).json({
+      code: 'CONFLICT',
+      message: 'A record with that unique value already exists.',
+      requestId
+    });
+    return;
+  }
+
+  if (err?.code === 'P2023' || err?.code === 'P2003') {
+    res.status(400).json({
+      code: 'INVALID_INPUT',
+      message: err.code === 'P2023'
+        ? 'Invalid identifier or parameter format.'
+        : 'Referenced record does not exist.',
+      requestId
+    });
+    return;
+  }
+
   console.error(
     JSON.stringify(
       redactForLog({

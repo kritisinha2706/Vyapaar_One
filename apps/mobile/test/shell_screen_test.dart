@@ -14,7 +14,7 @@ class _FixedSession extends SessionNotifier {
         token: 't',
         displayName: 'Test',
         role: _role,
-        company: 'SS-DEMO',
+        company: 'VYAPAAR-01',
         epoch: 1,
       );
 }

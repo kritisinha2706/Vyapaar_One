@@ -4,13 +4,13 @@ import express from 'express';
 import { requestIdMiddleware } from '../src/middleware/requestId.js';
 import { createAuthMiddleware } from '../src/middleware/auth.js';
 import { AppError, errorHandler } from '../src/middleware/errorHandler.js';
-import { createMemoryMembershipRepo } from '../src/repositories/membershipRepo.js';
+import { createMemoryMembershipRepo, createPgMembershipRepo } from '../src/repositories/membershipRepo.js';
 import { createMembershipsRouter } from '../src/routes/memberships.js';
 
 const COMPANY_A = {
   id: '00000000-0000-4000-8000-000000000001',
-  code: 'SS-DEMO',
-  displayName: 'SS Associate Demo',
+  code: 'VYAPAAR-01',
+  displayName: 'VyapaarOne',
   timeZone: 'Asia/Kolkata',
   currency: 'INR',
   active: true,
@@ -18,8 +18,8 @@ const COMPANY_A = {
 
 const COMPANY_B = {
   id: '00000000-0000-4000-8000-000000000002',
-  code: 'OTHER-CO',
-  displayName: 'Unrelated Demo Co',
+  code: 'MERIDIAN-02',
+  displayName: 'Meridian Retail',
   timeZone: 'Asia/Kolkata',
   currency: 'INR',
   active: true,
@@ -111,17 +111,17 @@ async function startTestServer() {
 test('OWNER and ADMIN can list memberships with filters; non-admins and importer are denied', async () => {
   const srv = await startTestServer();
   try {
-    const ownerList = await srv.req('GET', '/v1/memberships?company=SS-DEMO', { token: 'owner-a' });
+    const ownerList = await srv.req('GET', '/v1/memberships?company=VYAPAAR-01', { token: 'owner-a' });
     assert.equal(ownerList.status, 200);
     assert.equal(ownerList.body.items.length, 4);
 
-    const adminFiltered = await srv.req('GET', '/v1/memberships?company=SS-DEMO&role=YARD&active=true', { token: 'admin-a' });
+    const adminFiltered = await srv.req('GET', '/v1/memberships?company=VYAPAAR-01&role=YARD&active=true', { token: 'admin-a' });
     assert.equal(adminFiltered.status, 200);
     assert.equal(adminFiltered.body.items.length, 1);
     assert.equal(adminFiltered.body.items[0].authSubject, 'yard-a');
 
     for (const denied of ['acct-a', 'yard-a', 'owner-b', 'importer-1']) {
-      const res = await srv.req('GET', '/v1/memberships?company=SS-DEMO', { token: denied });
+      const res = await srv.req('GET', '/v1/memberships?company=VYAPAAR-01', { token: denied });
       assert.equal(res.status, 403, `Expected 403 for ${denied}`);
     }
   } finally {
@@ -133,34 +133,34 @@ test('ADMIN cannot grant OWNER, promote to OWNER, or modify/revoke an OWNER memb
   const srv = await startTestServer();
   try {
     // ADMIN cannot grant OWNER to self or another user
-    const grantOwner = await srv.req('POST', '/v1/memberships?company=SS-DEMO', {
+    const grantOwner = await srv.req('POST', '/v1/memberships?company=VYAPAAR-01', {
       token: 'admin-a',
       body: { authSubject: 'admin-a', role: 'OWNER', allLocations: true },
     });
     assert.equal(grantOwner.status, 403);
 
     // ADMIN cannot promote an existing membership to OWNER
-    const promote = await srv.req('PATCH', '/v1/memberships/m-acct-a?company=SS-DEMO', {
+    const promote = await srv.req('PATCH', '/v1/memberships/m-acct-a?company=VYAPAAR-01', {
       token: 'admin-a',
       body: { role: 'OWNER' },
     });
     assert.equal(promote.status, 403);
 
     // ADMIN cannot modify an OWNER membership
-    const modifyOwner = await srv.req('PATCH', '/v1/memberships/m-owner-a?company=SS-DEMO', {
+    const modifyOwner = await srv.req('PATCH', '/v1/memberships/m-owner-a?company=VYAPAAR-01', {
       token: 'admin-a',
       body: { active: false },
     });
     assert.equal(modifyOwner.status, 403);
 
     // ADMIN cannot revoke an OWNER membership
-    const revokeOwner = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=SS-DEMO', {
+    const revokeOwner = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=VYAPAAR-01', {
       token: 'admin-a',
     });
     assert.equal(revokeOwner.status, 403);
 
     // ADMIN CAN grant non-OWNER roles with godown scoping
-    const grantSales = await srv.req('POST', '/v1/memberships?company=SS-DEMO', {
+    const grantSales = await srv.req('POST', '/v1/memberships?company=VYAPAAR-01', {
       token: 'admin-a',
       body: {
         authSubject: 'sales-1',
@@ -176,7 +176,7 @@ test('ADMIN cannot grant OWNER, promote to OWNER, or modify/revoke an OWNER memb
 
     // ADMIN CAN update and revoke non-OWNER memberships
     const salesId = grantSales.body.membership.id;
-    const upd = await srv.req('PATCH', `/v1/memberships/${salesId}?company=SS-DEMO`, {
+    const upd = await srv.req('PATCH', `/v1/memberships/${salesId}?company=VYAPAAR-01`, {
       token: 'admin-a',
       body: { godownCodes: ['A'], expectedVersion: 1 },
     });
@@ -184,7 +184,7 @@ test('ADMIN cannot grant OWNER, promote to OWNER, or modify/revoke an OWNER memb
     assert.deepEqual(upd.body.membership.godownCodes, ['A']);
     assert.equal(upd.body.membership.version, 2);
 
-    const rev = await srv.req('DELETE', `/v1/memberships/${salesId}?company=SS-DEMO`, {
+    const rev = await srv.req('DELETE', `/v1/memberships/${salesId}?company=VYAPAAR-01`, {
       token: 'admin-a',
     });
     assert.equal(rev.status, 200);
@@ -198,14 +198,14 @@ test('OWNER can grant second OWNER, cannot leave company without active OWNER, a
   const srv = await startTestServer();
   try {
     // Cannot revoke the sole active OWNER
-    const soleDelete = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=SS-DEMO', {
+    const soleDelete = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=VYAPAAR-01', {
       token: 'owner-a',
     });
     assert.equal(soleDelete.status, 409);
     assert.equal(soleDelete.body.code, 'LAST_OWNER');
 
     // Cannot demote the sole active OWNER
-    const soleDemote = await srv.req('PATCH', '/v1/memberships/m-owner-a?company=SS-DEMO', {
+    const soleDemote = await srv.req('PATCH', '/v1/memberships/m-owner-a?company=VYAPAAR-01', {
       token: 'owner-a',
       body: { role: 'ADMIN' },
     });
@@ -213,28 +213,28 @@ test('OWNER can grant second OWNER, cannot leave company without active OWNER, a
     assert.equal(soleDemote.body.code, 'LAST_OWNER');
 
     // OWNER grants a second OWNER
-    const secondOwner = await srv.req('POST', '/v1/memberships?company=SS-DEMO', {
+    const secondOwner = await srv.req('POST', '/v1/memberships?company=VYAPAAR-01', {
       token: 'owner-a',
       body: { authSubject: 'owner-2', displayName: 'Owner Two', role: 'OWNER', allLocations: true },
     });
     assert.equal(secondOwner.status, 201);
 
     // Now revoking the first OWNER succeeds
-    const revokeFirst = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=SS-DEMO', {
+    const revokeFirst = await srv.req('DELETE', '/v1/memberships/m-owner-a?company=VYAPAAR-01', {
       token: 'owner-a',
     });
     assert.equal(revokeFirst.status, 200);
     assert.equal(revokeFirst.body.membership.active, false);
 
-    // Cross-company isolation: OWNER of SS-DEMO cannot touch OTHER-CO membership ID
-    const cross = await srv.req('PATCH', '/v1/memberships/m-owner-b?company=SS-DEMO', {
+    // Cross-company isolation: OWNER of VYAPAAR-01 cannot touch MERIDIAN-02 membership ID
+    const cross = await srv.req('PATCH', '/v1/memberships/m-owner-b?company=VYAPAAR-01', {
       token: 'owner-2',
       body: { active: false },
     });
     assert.equal(cross.status, 404);
 
     // Unknown godown rejected cleanly
-    const badGodown = await srv.req('POST', '/v1/memberships?company=SS-DEMO', {
+    const badGodown = await srv.req('POST', '/v1/memberships?company=VYAPAAR-01', {
       token: 'owner-2',
       body: { authSubject: 'yard-2', role: 'YARD', allLocations: false, godownCodes: ['NOPE'] },
     });
@@ -248,4 +248,51 @@ test('OWNER can grant second OWNER, cannot leave company without active OWNER, a
   } finally {
     await srv.close();
   }
+});
+
+test('grantMembership does not clear disabledAt, overwrite displayName, or reset allLocations when omitted', async () => {
+  let upsertUpdateArg = null;
+  let membershipUpdateData = null;
+  const existingRow = {
+    id: 'm-existing',
+    companyId: COMPANY_A.id,
+    userId: 'u-disabled',
+    role: 'YARD',
+    active: false,
+    allLocations: true,
+    version: 1,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+    user: { id: 'u-disabled', authSubject: 'sub-disabled', displayName: 'Original Name', disabledAt: new Date('2026-02-01T00:00:00Z') },
+    godowns: [],
+  };
+  const fakePrisma = {
+    user: {
+      async upsert(args) {
+        upsertUpdateArg = args.update;
+        return existingRow.user;
+      },
+    },
+    membership: {
+      async findUnique() { return existingRow; },
+      async update(args) {
+        membershipUpdateData = args.data;
+        return { ...existingRow, ...args.data, version: 2 };
+      },
+    },
+    auditEvent: {
+      async create() { return {}; },
+    },
+  };
+  const pgRepo = createPgMembershipRepo(fakePrisma);
+  const res = await pgRepo.grantMembership({
+    companyId: COMPANY_A.id,
+    authSubject: 'sub-disabled',
+    displayName: 'Hijacked Name',
+    role: 'YARD',
+    actorRef: 'owner-a',
+  });
+  assert.deepEqual(upsertUpdateArg, {});
+  assert.equal(membershipUpdateData.allLocations, true);
+  assert.equal(res.membership.displayName, 'Original Name');
 });

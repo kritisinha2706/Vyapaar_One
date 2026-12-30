@@ -7,10 +7,59 @@ import '../theme.dart';
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
+  static const _menuItems = [
+    (
+      route: '/team',
+      icon: Icons.group_outlined,
+      title: 'Team & Access',
+      subtitle: 'Manage user roles & godown access',
+    ),
+    (
+      route: '/inventory',
+      icon: Icons.inventory_2_outlined,
+      title: 'Inventory',
+      subtitle: 'Stock, damage, POs, transfers & counts',
+    ),
+    (
+      route: '/orders',
+      icon: Icons.assignment_outlined,
+      title: 'Orders',
+      subtitle: 'Create, submit, approve & price orders',
+    ),
+    (
+      route: '/accounting',
+      icon: Icons.account_balance_outlined,
+      title: 'Accounting',
+      subtitle: 'Invoices, payments, posting & dispatches',
+    ),
+    (
+      route: '/sync',
+      icon: Icons.sync_rounded,
+      title: 'Sync status',
+      subtitle: 'Published cutoff & recent attempts',
+    ),
+    (
+      route: '/yard',
+      icon: Icons.local_shipping_outlined,
+      title: 'Yard dispatch',
+      subtitle: 'Weighbridge dispatch & allocation',
+    ),
+    (
+      route: '/dealer',
+      icon: Icons.shopping_cart_outlined,
+      title: 'Dealer checkout',
+      subtitle: 'Catalogue & order placement',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
     final baseUrl = ref.watch(apiBaseUrlProvider);
+    final role = session?.role ?? '';
+    final visibleItems = _menuItems
+        .where((item) => canRoleAccessRoute(role, item.route))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('More')),
@@ -51,70 +100,25 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Card(
-              child: Column(
-                children: [
-                  if (session?.role == 'OWNER' || session?.role == 'ADMIN') ...[
-                    ListTile(
-                      leading: const Icon(Icons.group_outlined, color: AppTokens.primary),
-                      title: const Text('Team & Access'),
-                      subtitle: const Text('Manage user roles & godown access'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.push('/team'),
-                    ),
-                    const Divider(height: 1),
+            if (visibleItems.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < visibleItems.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(visibleItems[i].icon, color: AppTokens.primary),
+                        title: Text(visibleItems[i].title),
+                        subtitle: Text(visibleItems[i].subtitle),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => context.push(visibleItems[i].route),
+                      ),
+                    ],
                   ],
-                  ListTile(
-                    leading: const Icon(Icons.inventory_2_outlined, color: AppTokens.primary),
-                    title: const Text('Inventory'),
-                    subtitle: const Text('Stock, damage, POs, transfers & counts'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/inventory'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.assignment_outlined, color: AppTokens.primary),
-                    title: const Text('Orders'),
-                    subtitle: const Text('Create, submit, approve & price orders'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/orders'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.account_balance_outlined, color: AppTokens.primary),
-                    title: const Text('Accounting'),
-                    subtitle: const Text('Invoices, payments, posting & dispatches'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/accounting'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.sync_rounded, color: AppTokens.primary),
-                    title: const Text('Sync status'),
-                    subtitle: const Text('Published cutoff & recent attempts'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/sync'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.local_shipping_outlined, color: AppTokens.primary),
-                    title: const Text('Yard dispatch'),
-                    subtitle: const Text('Weighbridge dispatch & allocation'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/yard'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.shopping_cart_outlined, color: AppTokens.primary),
-                    title: const Text('Dealer checkout'),
-                    subtitle: const Text('Catalogue & order placement'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push('/dealer'),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 20),
             FilledButton.icon(
               key: const Key('logout-button'),

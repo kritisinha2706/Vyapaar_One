@@ -7,6 +7,7 @@ import {
   classifyAgingBucket,
   sortStock,
   sortBills,
+  formatFailureReason,
   parseHashRoute,
   buildHashRoute,
 } from './utils.js';
@@ -105,4 +106,9 @@ test('hash route parse and build preserve route and search params', () => {
     route: 'overview',
     params: { x: '1' },
   });
+});
+
+test('formatFailureReason maps STALE_CUTOFF explicitly', () => {
+  const info = formatFailureReason('STALE_CUTOFF');
+  assert.equal(info.title, 'Older cutoff rejected');
 });

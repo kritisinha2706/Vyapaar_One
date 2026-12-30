@@ -14,6 +14,9 @@ const config = loadConfig(process.env);
 if (config.authMode === 'verified' && !config.neonAuthJwksUrl) {
   throw new Error('NEON_AUTH_JWKS_URL is required when AUTH_MODE=verified.');
 }
+if (config.authMode === 'verified' && !config.neonAuthBaseUrl) {
+  throw new Error('NEON_AUTH_BASE_URL is required when AUTH_MODE=verified.');
+}
 const pool = createPool(config.databaseUrl);
 const prisma = createPrismaClient(config.databaseUrl);
 const identityRepo = createPgIdentityRepo(pool);
@@ -49,6 +52,11 @@ const server = app.listen(config.port, () => {
   );
 });
 
+server.on('error', (err) => {
+  console.error(JSON.stringify({ code: err?.code || 'SERVER_ERROR', message: err?.message || 'HTTP server error' }));
+  process.exit(1);
+});
+
 function shutdown() {
   const timer = setTimeout(() => process.exit(1), 10_000);
   timer.unref();
@@ -63,5 +71,9 @@ function shutdown() {
   });
 }
 
+process.on('unhandledRejection', (reason) => {
+  console.error(JSON.stringify({ code: 'UNHANDLED_REJECTION', message: reason instanceof Error ? reason.message : String(reason) }));
+  shutdown();
+});
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

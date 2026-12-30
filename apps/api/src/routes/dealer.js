@@ -7,6 +7,7 @@ import {
   computeLineAmountBig,
   requireText,
 } from '../services/validation.js';
+import { createOrdersService } from '../services/ordersService.js';
 
 const ADMIN_ROLES = new Set(['OWNER', 'ADMIN']);
 
@@ -229,10 +230,12 @@ export function createDealerRouter({
   identityRepo,
   opsRepo,
   dealerStore,
+  ordersService = null,
   clock = () => new Date(),
 }) {
   const router = Router();
   const nowIso = () => clock().toISOString();
+  const resolvedOrders = ordersService ?? createOrdersService({ opsRepo, clock });
 
   router.post('/invites', async (req, res, next) => {
     try {
@@ -345,7 +348,7 @@ export function createDealerRouter({
         byCategory[v.category].push(entry);
       }
 
-      res.status(200).json({ company: companyCode, items, byCategory });
+      res.status(200).json({ company: companyCode, partyCode: actor.partyCode, items, byCategory });
     } catch (err) {
       next(err);
     }
@@ -399,6 +402,48 @@ export function createDealerRouter({
         partyCode: requestedParty,
       });
       res.status(200).json({ company: companyCode, items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/orders', async (req, res, next) => {
+    try {
+      const companyCode = requireCompanyQuery(req);
+      const actor = await resolveActor(req, identityRepo, dealerStore, companyCode);
+
+      let partyCode;
+      if (actor.role === 'DEALER') {
+        partyCode = actor.partyCode;
+      } else if (actor.role === 'SALES') {
+        partyCode = requireText(req.body?.partyCode, 'partyCode');
+        if (!(await dealerStore.isSalesAssigned(actor.companyId, actor.subject, partyCode))) {
+          throw new AppError(403, 'FORBIDDEN', 'Access denied.');
+        }
+      } else {
+        partyCode = requireText(req.body?.partyCode, 'partyCode');
+      }
+      requireActiveParty(actor.companyCtx, partyCode);
+
+      const godown =
+        typeof req.body?.godown === 'string' && req.body.godown.trim()
+          ? req.body.godown.trim()
+          : (actor.companyCtx.godowns.find((g) => g.active)?.code ?? 'A');
+      const rawKey = req.header('idempotency-key');
+      const idempotencyKey = typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : undefined;
+
+      const result = await resolvedOrders.createOrder({
+        companyId: actor.companyId,
+        partyCode,
+        godown,
+        lines: req.body?.lines,
+        shipToAddress: req.body?.shipToAddress,
+        requestedDate: req.body?.requestedDate,
+        freightPayer: req.body?.freightPayer,
+        actorRef: actor.subject,
+        idempotencyKey,
+      });
+      res.status(result.replayed ? 200 : 201).json(result);
     } catch (err) {
       next(err);
     }
@@ -491,7 +536,9 @@ export function createDealerRouter({
         };
         lines.push(entry);
 
-        if (current.rate !== oldRate || current.version !== oldPriceVersion) {
+        const rateChanged =
+          parseDecimal(String(current.rate), QTY_SCALE) !== parseDecimal(String(oldRate), QTY_SCALE);
+        if (rateChanged || current.version !== oldPriceVersion) {
           changedLines.push({
             sku: line.sku,
             qty: line.qty,

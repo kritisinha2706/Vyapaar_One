@@ -27,14 +27,7 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Owner home'),
-        actions: [
-          if (meta?.fixture == true)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(child: DemoDataBadge()),
-            ),
-        ],
+        title: const Text('VyapaarOne'),
       ),
       body: SafeArea(
         child: RefreshIndicator(

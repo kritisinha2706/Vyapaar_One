@@ -24,7 +24,7 @@ test('requestJson maps top-level { code, message, requestId } errors into ApiErr
 
   try {
     await assert.rejects(
-      () => requestJson('/v1/dashboard?company=SS-DEMO', { token: 'fixture-owner' }),
+      () => requestJson('/v1/dashboard?company=VYAPAAR-01', { token: 'fixture-owner' }),
       (err) => {
         assert.ok(err instanceof ApiError);
         assert.equal(err.status, 409);
@@ -85,7 +85,7 @@ test('requestJson passes caller-provided Idempotency-Key through verbatim', asyn
     const res = await requestJson('/v1/orders', {
       method: 'POST',
       token: 'fixture-owner',
-      body: { company: 'SS-DEMO' },
+      body: { company: 'VYAPAAR-01' },
       idempotencyKey: 'retry-key-123',
     });
     assert.deepEqual(res, { ok: true });

@@ -45,7 +45,10 @@ export function createAccountingService({
 
         if (raw?.amount !== undefined) {
           amountBig = parseMoney(raw.amount, 'line.amount');
-          rateStr = typeof raw?.rate === 'string' ? raw.rate : null;
+          rateStr =
+            raw?.rate !== undefined && raw?.rate !== null
+              ? fmtMoney(parseMoney(raw.rate, 'line.rate', { allowZero: true }))
+              : null;
         } else {
           const rateBig = parseMoney(raw?.rate, 'line.rate');
           rateStr = fmtMoney(rateBig);
@@ -150,7 +153,8 @@ export function createAccountingService({
     async recordPayment({ companyId, partyCode, amount, reference = null, mode = 'BANK', actorRef, idempotencyKey }) {
       const party = requireText(partyCode, 'partyCode');
       const amtBig = parseMoney(amount, 'amount');
-      const payload = { partyCode: party, amount: fmtMoney(amtBig), reference, mode };
+      const paymentMode = requireText(mode, 'mode');
+      const payload = { partyCode: party, amount: fmtMoney(amtBig), reference, mode: paymentMode };
 
       return financeRepo.withCompanyLock(companyId, async () => {
         let digest = null;
@@ -174,7 +178,7 @@ export function createAccountingService({
           allocatedAmount: '0.00',
           unappliedAmount: fmtMoney(amtBig),
           reference: typeof reference === 'string' && reference.trim() ? reference.trim() : null,
-          mode,
+          mode: paymentMode,
           allocations: [],
           version: 1,
           recordedBy: actorRef,
@@ -215,6 +219,13 @@ export function createAccountingService({
         const invoice = await financeRepo.getInvoice(companyId, invId);
         if (!invoice) {
           throw new AppError(404, 'NOT_FOUND', 'Invoice not found.');
+        }
+        if (payment.partyCode !== invoice.partyCode) {
+          throw new AppError(
+            409,
+            'PARTY_MISMATCH',
+            `Cannot allocate payment for party '${payment.partyCode}' to invoice for party '${invoice.partyCode}'.`
+          );
         }
 
         const unapplied = parseDecimal(payment.unappliedAmount, MONEY_SCALE);

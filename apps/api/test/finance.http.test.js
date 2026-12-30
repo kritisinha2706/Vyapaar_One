@@ -100,28 +100,28 @@ async function startTestServer({ postingWriter = null, postingEnabled = false } 
 }
 
 async function seedApprovedOrder(srv, { openingQty = '1000', orderQty = '500', sku = 'T12', rate = '100.00' } = {}) {
-  await srv.req('POST', '/v1/inventory/opening?company=SS-DEMO', {
+  await srv.req('POST', '/v1/inventory/opening?company=VYAPAAR-01', {
     body: { godown: 'A', sku, sellable: openingQty },
   });
-  await srv.req('POST', '/v1/pricing?company=SS-DEMO', {
+  await srv.req('POST', '/v1/pricing?company=VYAPAAR-01', {
     body: { sku, rate, unit: 'kg' },
   });
-  await srv.req('POST', '/v1/dealer-terms?company=SS-DEMO', {
+  await srv.req('POST', '/v1/dealer-terms?company=VYAPAAR-01', {
     body: { partyCode: 'D01', creditLimit: '500000.00' },
   });
 
-  const created = await srv.req('POST', '/v1/orders?company=SS-DEMO', {
+  const created = await srv.req('POST', '/v1/orders?company=VYAPAAR-01', {
     body: { partyCode: 'D01', godown: 'A', lines: [{ sku, qty: orderQty }] },
   });
   assert.equal(created.status, 201);
   const orderId = created.body.order.id;
 
-  const submitted = await srv.req('POST', `/v1/orders/${orderId}/submit?company=SS-DEMO`, {
+  const submitted = await srv.req('POST', `/v1/orders/${orderId}/submit?company=VYAPAAR-01`, {
     body: { expectedVersion: created.body.order.version },
   });
   assert.equal(submitted.status, 200);
 
-  const approved = await srv.req('POST', `/v1/orders/${orderId}/approve?company=SS-DEMO`, {
+  const approved = await srv.req('POST', `/v1/orders/${orderId}/approve?company=VYAPAAR-01`, {
     body: { expectedVersion: submitted.body.order.version },
   });
   assert.equal(approved.status, 200);
@@ -132,7 +132,7 @@ test('T19: mixed-load weight mismatch returns 422 showing 50 kg unallocated', as
   const srv = await startTestServer();
   t.after(srv.close);
 
-  const res = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const res = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     body: {
       godown: 'A',
       vehicleNo: 'OD-02-AB-1234',
@@ -172,7 +172,7 @@ test('T20: idempotent dispatch replay creates 1 movement only; stale order versi
     ],
   };
 
-  const first = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const first = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     headers: { 'Idempotency-Key': 'dsp-key-1' },
     body: dispatchPayload,
   });
@@ -180,7 +180,7 @@ test('T20: idempotent dispatch replay creates 1 movement only; stale order versi
   assert.equal(first.body.trip.netKg, '300');
   assert.equal(first.body.trip.proofs.length, 1);
 
-  const replay = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const replay = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     headers: { 'Idempotency-Key': 'dsp-key-1' },
     body: dispatchPayload,
   });
@@ -189,12 +189,12 @@ test('T20: idempotent dispatch replay creates 1 movement only; stale order versi
   assert.equal(replay.body.trip.id, first.body.trip.id);
 
   // Only one DISPATCH movement recorded.
-  const movs = await srv.req('GET', '/v1/inventory/movements?company=SS-DEMO&sku=T12');
+  const movs = await srv.req('GET', '/v1/inventory/movements?company=VYAPAAR-01&sku=T12');
   const dispatchMovs = movs.body.items.filter((m) => m.kind === 'DISPATCH');
   assert.equal(dispatchMovs.length, 1);
 
   // Same key with different payload -> 409 KEY_REUSED.
-  const reused = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const reused = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     headers: { 'Idempotency-Key': 'dsp-key-1' },
     body: { ...dispatchPayload, vehicleNo: 'OD-02-ZZ-0000' },
   });
@@ -202,7 +202,7 @@ test('T20: idempotent dispatch replay creates 1 movement only; stale order versi
   assert.equal(reused.body.code, 'KEY_REUSED');
 
   // Different key with stale expectedOrderVersion -> 409 VERSION_CONFLICT.
-  const stale = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const stale = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     headers: { 'Idempotency-Key': 'dsp-key-2' },
     body: {
       ...dispatchPayload,
@@ -220,7 +220,7 @@ test('T21: excess load over approved order qty returns 409 EXCESS_LOAD_HOLD', as
 
   const order = await seedApprovedOrder(srv, { openingQty: '1000', orderQty: '500' });
 
-  const res = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const res = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     body: {
       orderId: order.id,
       godown: 'A',
@@ -241,7 +241,7 @@ test('T22 & no double stock deduction: dispute leaves stock unchanged and invoic
 
   const order = await seedApprovedOrder(srv, { openingQty: '1000', orderQty: '500' });
 
-  const dsp = await srv.req('POST', '/v1/dispatches?company=SS-DEMO', {
+  const dsp = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
     body: {
       orderId: order.id,
       godown: 'A',
@@ -255,12 +255,12 @@ test('T22 & no double stock deduction: dispute leaves stock unchanged and invoic
   const tripId = dsp.body.trip.id;
   const dispatchLineId = dsp.body.trip.dispatchLines[0].id;
 
-  const balAfterDispatch = await srv.req('GET', '/v1/inventory/balances?company=SS-DEMO&sku=T12');
+  const balAfterDispatch = await srv.req('GET', '/v1/inventory/balances?company=VYAPAAR-01&sku=T12');
   assert.equal(balAfterDispatch.body.items[0].sellable, '700');
   assert.equal(balAfterDispatch.body.items[0].reserved, '200');
 
   // T22: deliver 290 accepted, 10 disputed -> physical stock unchanged at 700.
-  const del = await srv.req('POST', `/v1/dispatches/${tripId}/deliveries?company=SS-DEMO`, {
+  const del = await srv.req('POST', `/v1/dispatches/${tripId}/deliveries?company=VYAPAAR-01`, {
     body: {
       lines: [{ dispatchLineId, acceptedQty: '290', disputedQty: '10', reason: 'Short bundle' }],
     },
@@ -270,11 +270,11 @@ test('T22 & no double stock deduction: dispute leaves stock unchanged and invoic
   assert.equal(del.body.trip.dispatchLines[0].acceptedQty, '290');
   assert.equal(del.body.trip.dispatchLines[0].disputedQty, '10');
 
-  const balAfterDelivery = await srv.req('GET', '/v1/inventory/balances?company=SS-DEMO&sku=T12');
+  const balAfterDelivery = await srv.req('GET', '/v1/inventory/balances?company=VYAPAAR-01&sku=T12');
   assert.equal(balAfterDelivery.body.items[0].sellable, '700');
 
   // Invoice link does NOT deduct physical stock again.
-  const inv = await srv.req('POST', '/v1/invoices?company=SS-DEMO', {
+  const inv = await srv.req('POST', '/v1/invoices?company=VYAPAAR-01', {
     body: {
       partyCode: 'D01',
       invoiceNo: 'INV-5001',
@@ -283,16 +283,16 @@ test('T22 & no double stock deduction: dispute leaves stock unchanged and invoic
   });
   assert.equal(inv.status, 201);
 
-  const link = await srv.req('POST', `/v1/invoices/${inv.body.invoice.id}/links?company=SS-DEMO`, {
+  const link = await srv.req('POST', `/v1/invoices/${inv.body.invoice.id}/links?company=VYAPAAR-01`, {
     body: { tripId, dispatchLineId, qty: '300' },
   });
   assert.equal(link.status, 201);
 
-  const balAfterLink = await srv.req('GET', '/v1/inventory/balances?company=SS-DEMO&sku=T12');
+  const balAfterLink = await srv.req('GET', '/v1/inventory/balances?company=VYAPAAR-01&sku=T12');
   assert.equal(balAfterLink.body.items[0].sellable, '700');
 
   // Over-linking rejected with 409.
-  const overLink = await srv.req('POST', `/v1/invoices/${inv.body.invoice.id}/links?company=SS-DEMO`, {
+  const overLink = await srv.req('POST', `/v1/invoices/${inv.body.invoice.id}/links?company=VYAPAAR-01`, {
     body: { tripId, dispatchLineId, qty: '1' },
   });
   assert.equal(overLink.status, 409);
@@ -319,7 +319,7 @@ test('T24: dropped response after accept moves job to unknown; reconcile confirm
   const srv = await startTestServer({ postingWriter: writer, postingEnabled: true });
   t.after(srv.close);
 
-  const prep = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const prep = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-accountant',
     body: {
       voucherType: 'SALES',
@@ -332,14 +332,14 @@ test('T24: dropped response after accept moves job to unknown; reconcile confirm
   assert.equal(prep.status, 201);
   const jobId = prep.body.postingJob.id;
 
-  const approve = await srv.req('POST', `/v1/posting-jobs/${jobId}/approve?company=SS-DEMO`, {
+  const approve = await srv.req('POST', `/v1/posting-jobs/${jobId}/approve?company=VYAPAAR-01`, {
     token: 'fixture-owner',
     body: { expectedVersion: prep.body.postingJob.version },
   });
   assert.equal(approve.status, 200);
   assert.equal(approve.body.postingJob.state, 'reviewed');
 
-  const submit = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=SS-DEMO`, {
+  const submit = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
     body: { expectedVersion: approve.body.postingJob.version },
   });
@@ -348,7 +348,7 @@ test('T24: dropped response after accept moves job to unknown; reconcile confirm
   assert.equal(writer.submitCount, 1);
 
   // Cannot auto-resubmit an unknown job.
-  const retry = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=SS-DEMO`, {
+  const retry = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
     body: {},
   });
@@ -356,7 +356,7 @@ test('T24: dropped response after accept moves job to unknown; reconcile confirm
   assert.equal(writer.submitCount, 1);
 
   // Reconcile finds 1 exact match -> confirmed without second submit.
-  const rec = await srv.req('POST', `/v1/posting-jobs/${jobId}/reconcile?company=SS-DEMO`, {
+  const rec = await srv.req('POST', `/v1/posting-jobs/${jobId}/reconcile?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   assert.equal(rec.status, 200);
@@ -376,7 +376,7 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
   t.after(srv.close);
 
   // Case 1: 2 candidates.
-  const p1 = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const p1 = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-accountant',
     body: {
       voucherType: 'SALES',
@@ -386,10 +386,10 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
       payload: { invoiceNo: 'INV-DUP' },
     },
   });
-  await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/approve?company=SS-DEMO`, {
+  await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/approve?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
-  await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/submit?company=SS-DEMO`, {
+  await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   writer.seedVoucher({
@@ -406,7 +406,7 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
     partyCode: 'D01',
     amount: '10000.00',
   });
-  const r1 = await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/reconcile?company=SS-DEMO`, {
+  const r1 = await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/reconcile?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   assert.equal(r1.status, 200);
@@ -414,7 +414,7 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
   assert.equal(r1.body.matchCount, 2);
 
   // Case 2: 1 candidate with mismatched amount.
-  const p2 = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const p2 = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-accountant',
     body: {
       voucherType: 'SALES',
@@ -424,10 +424,10 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
       payload: { invoiceNo: 'INV-MIS' },
     },
   });
-  await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/approve?company=SS-DEMO`, {
+  await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/approve?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
-  await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/submit?company=SS-DEMO`, {
+  await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   writer.seedVoucher({
@@ -437,7 +437,7 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
     partyCode: 'D01',
     amount: '24000.00',
   });
-  const r2 = await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/reconcile?company=SS-DEMO`, {
+  const r2 = await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/reconcile?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   assert.equal(r2.status, 200);
@@ -445,10 +445,10 @@ test('T25: reconcile with 2 candidates or mismatched amount moves job to conflic
   assert.equal(r2.body.matchCount, 1);
 
   // Neither conflict job can be resubmitted.
-  const res1 = await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/submit?company=SS-DEMO`, {
+  const res1 = await srv.req('POST', `/v1/posting-jobs/${p1.body.postingJob.id}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
-  const res2 = await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/submit?company=SS-DEMO`, {
+  const res2 = await srv.req('POST', `/v1/posting-jobs/${p2.body.postingJob.id}/submit?company=VYAPAAR-01`, {
     token: 'fixture-owner',
   });
   assert.equal(res1.status, 409);
@@ -459,14 +459,14 @@ test('T26: 70,000 receipt allocates 50,000 leaving 20,000 unapplied; concurrent 
   const srv = await startTestServer();
   t.after(srv.close);
 
-  const inv1 = await srv.req('POST', '/v1/invoices?company=SS-DEMO', {
+  const inv1 = await srv.req('POST', '/v1/invoices?company=VYAPAAR-01', {
     body: {
       partyCode: 'D01',
       invoiceNo: 'INV-A',
       lines: [{ sku: 'T12', qty: '500', rate: '100.00' }],
     },
   });
-  const inv2 = await srv.req('POST', '/v1/invoices?company=SS-DEMO', {
+  const inv2 = await srv.req('POST', '/v1/invoices?company=VYAPAAR-01', {
     body: {
       partyCode: 'D01',
       invoiceNo: 'INV-B',
@@ -474,13 +474,13 @@ test('T26: 70,000 receipt allocates 50,000 leaving 20,000 unapplied; concurrent 
     },
   });
 
-  const pay = await srv.req('POST', '/v1/payments?company=SS-DEMO', {
+  const pay = await srv.req('POST', '/v1/payments?company=VYAPAAR-01', {
     body: { partyCode: 'D01', amount: '70000.00', reference: 'UTR-1' },
   });
   assert.equal(pay.status, 201);
   const payId = pay.body.payment.id;
 
-  const alloc1 = await srv.req('POST', `/v1/payments/${payId}/allocations?company=SS-DEMO`, {
+  const alloc1 = await srv.req('POST', `/v1/payments/${payId}/allocations?company=VYAPAAR-01`, {
     body: { invoiceId: inv1.body.invoice.id, amount: '50000.00' },
   });
   assert.equal(alloc1.status, 201);
@@ -489,17 +489,17 @@ test('T26: 70,000 receipt allocates 50,000 leaving 20,000 unapplied; concurrent 
 
   // Two concurrent allocations of 15,000 against 20,000 unapplied: exactly one succeeds, one fails 409.
   const [c1, c2] = await Promise.all([
-    srv.req('POST', `/v1/payments/${payId}/allocations?company=SS-DEMO`, {
+    srv.req('POST', `/v1/payments/${payId}/allocations?company=VYAPAAR-01`, {
       body: { invoiceId: inv2.body.invoice.id, amount: '15000.00' },
     }),
-    srv.req('POST', `/v1/payments/${payId}/allocations?company=SS-DEMO`, {
+    srv.req('POST', `/v1/payments/${payId}/allocations?company=VYAPAAR-01`, {
       body: { invoiceId: inv2.body.invoice.id, amount: '15000.00' },
     }),
   ]);
   const statuses = [c1.status, c2.status].sort((a, b) => a - b);
   assert.deepEqual(statuses, [201, 409]);
 
-  const list = await srv.req('GET', '/v1/payments?company=SS-DEMO');
+  const list = await srv.req('GET', '/v1/payments?company=VYAPAAR-01');
   assert.equal(list.body.items[0].unappliedAmount, '5000.00');
 });
 
@@ -507,7 +507,7 @@ test('T27: maker cannot approve own posting job (403 SELF_APPROVAL_FORBIDDEN)', 
   const srv = await startTestServer();
   t.after(srv.close);
 
-  const prep = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const prep = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-owner',
     body: {
       voucherType: 'RECEIPT',
@@ -520,7 +520,7 @@ test('T27: maker cannot approve own posting job (403 SELF_APPROVAL_FORBIDDEN)', 
 
   const selfApprove = await srv.req(
     'POST',
-    `/v1/posting-jobs/${prep.body.postingJob.id}/approve?company=SS-DEMO`,
+    `/v1/posting-jobs/${prep.body.postingJob.id}/approve?company=VYAPAAR-01`,
     { token: 'fixture-owner' }
   );
   assert.equal(selfApprove.status, 403);
@@ -529,14 +529,14 @@ test('T27: maker cannot approve own posting job (403 SELF_APPROVAL_FORBIDDEN)', 
   // Default runtime has posting disabled (503 POSTING_DISABLED).
   const otherApprove = await srv.req(
     'POST',
-    `/v1/posting-jobs/${prep.body.postingJob.id}/approve?company=SS-DEMO`,
+    `/v1/posting-jobs/${prep.body.postingJob.id}/approve?company=VYAPAAR-01`,
     { token: 'fixture-accountant' }
   );
   assert.equal(otherApprove.status, 200);
 
   const disabledSubmit = await srv.req(
     'POST',
-    `/v1/posting-jobs/${prep.body.postingJob.id}/submit?company=SS-DEMO`,
+    `/v1/posting-jobs/${prep.body.postingJob.id}/submit?company=VYAPAAR-01`,
     { token: 'fixture-owner' }
   );
   assert.equal(disabledSubmit.status, 503);
@@ -555,16 +555,16 @@ test('cross-company, disabled, unauth, and importer identities are denied with 4
   ];
 
   for (const token of deniedTokens) {
-    const dsp = await srv.req('GET', '/v1/dispatches?company=SS-DEMO', { token });
+    const dsp = await srv.req('GET', '/v1/dispatches?company=VYAPAAR-01', { token });
     assert.equal(dsp.status, 403, `Expected 403 on GET /dispatches for ${token}`);
 
-    const inv = await srv.req('GET', '/v1/invoices?company=SS-DEMO', { token });
+    const inv = await srv.req('GET', '/v1/invoices?company=VYAPAAR-01', { token });
     assert.equal(inv.status, 403, `Expected 403 on GET /invoices for ${token}`);
 
-    const pay = await srv.req('GET', '/v1/payments?company=SS-DEMO', { token });
+    const pay = await srv.req('GET', '/v1/payments?company=VYAPAAR-01', { token });
     assert.equal(pay.status, 403, `Expected 403 on GET /payments for ${token}`);
 
-    const jobs = await srv.req('GET', '/v1/posting-jobs?company=SS-DEMO', { token });
+    const jobs = await srv.req('GET', '/v1/posting-jobs?company=VYAPAAR-01', { token });
     assert.equal(jobs.status, 403, `Expected 403 on GET /posting-jobs for ${token}`);
   }
 });
@@ -573,7 +573,7 @@ test('preparePostingJob payload cannot overwrite validated voucherType, partyCod
   const srv = await startTestServer();
   t.after(srv.close);
 
-  const prep = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const prep = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-accountant',
     body: {
       voucherType: 'SALES',
@@ -604,7 +604,7 @@ test('submitPostingJob rejects malformed expectedVersion with 400 INVALID_INPUT'
   const srv = await startTestServer({ postingWriter: writer, postingEnabled: true });
   t.after(srv.close);
 
-  const prep = await srv.req('POST', '/v1/posting-jobs?company=SS-DEMO', {
+  const prep = await srv.req('POST', '/v1/posting-jobs?company=VYAPAAR-01', {
     token: 'fixture-accountant',
     body: {
       voucherType: 'SALES',
@@ -614,13 +614,13 @@ test('submitPostingJob rejects malformed expectedVersion with 400 INVALID_INPUT'
     },
   });
   const jobId = prep.body.postingJob.id;
-  await srv.req('POST', `/v1/posting-jobs/${jobId}/approve?company=SS-DEMO`, {
+  await srv.req('POST', `/v1/posting-jobs/${jobId}/approve?company=VYAPAAR-01`, {
     token: 'fixture-owner',
     body: { expectedVersion: prep.body.postingJob.version },
   });
 
   for (const bad of ['1', 0, -2, 1.5]) {
-    const res = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=SS-DEMO`, {
+    const res = await srv.req('POST', `/v1/posting-jobs/${jobId}/submit?company=VYAPAAR-01`, {
       token: 'fixture-owner',
       body: { expectedVersion: bad },
     });
@@ -628,4 +628,67 @@ test('submitPostingJob rejects malformed expectedVersion with 400 INVALID_INPUT'
     assert.equal(res.body.code, 'INVALID_INPUT');
   }
   assert.equal(writer.submitCount, 0);
+});
+
+test('allowExcess requires OWNER (403 for non-OWNER) and cross-party payment allocation returns 409', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+
+  const order = await seedApprovedOrder(srv, { openingQty: '1000', orderQty: '100' });
+
+  const nonOwnerExcess = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
+    token: 'fixture-accountant',
+    body: {
+      orderId: order.id,
+      godown: 'A',
+      vehicleNo: 'OD-02-EX-0120',
+      grossKg: '8620',
+      tareKg: '8500',
+      allowExcess: true,
+      lines: [{ sku: 'T12', qty: '120' }],
+    },
+  });
+  assert.equal(nonOwnerExcess.status, 403);
+  assert.equal(nonOwnerExcess.body.code, 'FORBIDDEN');
+
+  const ownerExcess = await srv.req('POST', '/v1/dispatches?company=VYAPAAR-01', {
+    token: 'fixture-owner',
+    body: {
+      orderId: order.id,
+      godown: 'A',
+      vehicleNo: 'OD-02-EX-0120',
+      grossKg: '8620',
+      tareKg: '8500',
+      allowExcess: true,
+      lines: [{ sku: 'T12', qty: '120' }],
+    },
+  });
+  assert.equal(ownerExcess.status, 201);
+
+  const invD02 = await srv.req('POST', '/v1/invoices?company=VYAPAAR-01', {
+    body: {
+      partyCode: 'D02',
+      invoiceNo: 'INV-D02',
+      lines: [{ sku: 'T12', qty: '10', rate: '100.00' }],
+    },
+  });
+  const payD01 = await srv.req('POST', '/v1/payments?company=VYAPAAR-01', {
+    body: { partyCode: 'D01', amount: '1000.00' },
+  });
+  assert.equal(payD01.body.payment.companyId, '00000000-0000-4000-8000-000000000001');
+
+  const mismatchAlloc = await srv.req(
+    'POST',
+    `/v1/payments/${payD01.body.payment.id}/allocations?company=VYAPAAR-01`,
+    {
+      body: {
+        invoiceId: invD02.body.invoice.id,
+        amount: '500.00',
+        companyId: '00000000-0000-4000-8000-000000000002',
+        paymentId: 'spoofed-pay',
+      },
+    }
+  );
+  assert.equal(mismatchAlloc.status, 409);
+  assert.equal(mismatchAlloc.body.code, 'PARTY_MISMATCH');
 });

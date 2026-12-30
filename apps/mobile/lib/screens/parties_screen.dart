@@ -54,13 +54,6 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Party open bills'),
-        actions: [
-          if (meta?.fixture == true)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(child: DemoDataBadge()),
-            ),
-        ],
       ),
       body: SafeArea(
         child: Column(

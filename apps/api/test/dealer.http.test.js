@@ -13,8 +13,8 @@ import {
 
 const COMPANY_A = {
   id: '00000000-0000-4000-8000-000000000001',
-  code: 'SS-DEMO',
-  displayName: 'SS Associate Demo',
+  code: 'VYAPAAR-01',
+  displayName: 'VyapaarOne',
   timeZone: 'Asia/Kolkata',
   currency: 'INR',
   active: true,
@@ -22,8 +22,8 @@ const COMPANY_A = {
 
 const COMPANY_B = {
   id: '00000000-0000-4000-8000-000000000002',
-  code: 'OTHER-CO',
-  displayName: 'Unrelated Demo Co',
+  code: 'MERIDIAN-02',
+  displayName: 'Meridian Retail',
   timeZone: 'Asia/Kolkata',
   currency: 'INR',
   active: true,
@@ -32,8 +32,8 @@ const COMPANY_B = {
 function createTestIdentityRepo() {
   const companies = [COMPANY_A, COMPANY_B];
   const variants = [
-    { id: 'v1', companyId: COMPANY_A.id, sku: 'T12', brand: 'Demo Steel', category: 'TMT', baseUnit: 'kg', active: true },
-    { id: 'v2', companyId: COMPANY_A.id, sku: 'C50', brand: 'Demo Cement', category: 'Cement', baseUnit: 'bag', active: true },
+    { id: 'v1', companyId: COMPANY_A.id, sku: 'T12', brand: 'VyapaarOne Core', category: 'TMT', baseUnit: 'kg', active: true },
+    { id: 'v2', companyId: COMPANY_A.id, sku: 'C50', brand: 'VyapaarOne Supply', category: 'Cement', baseUnit: 'bag', active: true },
   ];
   const parties = [
     { id: 'p1', companyId: COMPANY_A.id, code: 'D01', legalName: 'Dealer A', kind: 'customer', active: true },
@@ -136,7 +136,7 @@ test('Invite creation and immediate revocation deny dealer on next request', asy
 
   await srv.ordersService.setPrice({ companyId: COMPANY_A.id, sku: 'T12', rate: '60.00', unit: 'kg', actorRef: 'owner-a' });
 
-  const inv = await srv.req('POST', '/v1/dealer/invites?company=SS-DEMO', {
+  const inv = await srv.req('POST', '/v1/dealer/invites?company=VYAPAAR-01', {
     token: 'owner-a',
     body: { partyCode: 'D01', subject: 'dealer-a' },
   });
@@ -151,7 +151,7 @@ test('Invite creation and immediate revocation deny dealer on next request', asy
     inviteId: inv.body.invite.id,
   });
 
-  const okCat = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-a' });
+  const okCat = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'dealer-a' });
   assert.equal(okCat.status, 200);
   assert.equal(okCat.body.items.length, 2);
   const t12 = okCat.body.items.find((i) => i.sku === 'T12');
@@ -159,15 +159,15 @@ test('Invite creation and immediate revocation deny dealer on next request', asy
   assert.equal(t12.unit, 'kg');
   assert.equal(t12.priceVersion, 1);
 
-  const revoke = await srv.req('POST', `/v1/dealer/invites/${inv.body.invite.id}/revoke?company=SS-DEMO`, {
+  const revoke = await srv.req('POST', `/v1/dealer/invites/${inv.body.invite.id}/revoke?company=VYAPAAR-01`, {
     token: 'owner-a',
   });
   assert.equal(revoke.status, 200);
   assert.equal(revoke.body.invite.status, 'REVOKED');
 
-  const deniedCat = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-a' });
+  const deniedCat = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'dealer-a' });
   assert.equal(deniedCat.status, 403);
-  const deniedOrders = await srv.req('GET', '/v1/dealer/orders?company=SS-DEMO', { token: 'dealer-a' });
+  const deniedOrders = await srv.req('GET', '/v1/dealer/orders?company=VYAPAAR-01', { token: 'dealer-a' });
   assert.equal(deniedOrders.status, 403);
 });
 
@@ -195,17 +195,17 @@ test('T28: Dealer B requesting Dealer A invoice detail, export, and slip metadat
   });
 
   // Dealer A can read their own invoice, export, and slip metadata.
-  const own = await srv.req('GET', `/v1/dealer/invoices/${secretInvoice.id}?company=SS-DEMO`, { token: 'dealer-a' });
+  const own = await srv.req('GET', `/v1/dealer/invoices/${secretInvoice.id}?company=VYAPAAR-01`, { token: 'dealer-a' });
   assert.equal(own.status, 200);
   assert.equal(own.body.invoice.invoiceNumber, 'INV-A-999');
 
   // Dealer B is denied on detail, export, and slip endpoints with no leaked private data.
   for (const path of [
-    `/v1/dealer/invoices/${secretInvoice.id}?company=SS-DEMO`,
-    `/v1/dealer/invoices/${secretInvoice.id}/export?company=SS-DEMO`,
-    `/v1/dealer/invoices/${secretInvoice.id}/slip?company=SS-DEMO`,
-    `/v1/dealer/invoices/${secretInvoice.id}?company=SS-DEMO&view=export`,
-    `/v1/dealer/invoices/${secretInvoice.id}?company=SS-DEMO&view=slip`,
+    `/v1/dealer/invoices/${secretInvoice.id}?company=VYAPAAR-01`,
+    `/v1/dealer/invoices/${secretInvoice.id}/export?company=VYAPAAR-01`,
+    `/v1/dealer/invoices/${secretInvoice.id}/slip?company=VYAPAAR-01`,
+    `/v1/dealer/invoices/${secretInvoice.id}?company=VYAPAAR-01&view=export`,
+    `/v1/dealer/invoices/${secretInvoice.id}?company=VYAPAAR-01&view=slip`,
   ]) {
     const res = await srv.req('GET', path, { token: 'dealer-b' });
     assert.equal(res.status, 403);
@@ -248,34 +248,34 @@ test('T30: Salesperson loses D01 access immediately after assignment revocation'
     totalAmount: '550.00',
   });
 
-  const assign = await srv.req('POST', '/v1/dealer/sales-assignments?company=SS-DEMO', {
+  const assign = await srv.req('POST', '/v1/dealer/sales-assignments?company=VYAPAAR-01', {
     token: 'owner-a',
     body: { subject: 'sales-1', partyCode: 'D01' },
   });
   assert.equal(assign.status, 201);
 
-  const ordersBefore = await srv.req('GET', '/v1/dealer/orders?company=SS-DEMO', { token: 'sales-1' });
+  const ordersBefore = await srv.req('GET', '/v1/dealer/orders?company=VYAPAAR-01', { token: 'sales-1' });
   assert.equal(ordersBefore.status, 200);
   assert.equal(ordersBefore.body.items.length, 1);
   assert.equal(ordersBefore.body.items[0].partyCode, 'D01');
 
-  const invBefore = await srv.req('GET', `/v1/dealer/invoices/${invA.id}?company=SS-DEMO`, { token: 'sales-1' });
+  const invBefore = await srv.req('GET', `/v1/dealer/invoices/${invA.id}?company=VYAPAAR-01`, { token: 'sales-1' });
   assert.equal(invBefore.status, 200);
 
-  const revoke = await srv.req('DELETE', '/v1/dealer/sales-assignments?company=SS-DEMO&subject=sales-1&party=D01', {
+  const revoke = await srv.req('DELETE', '/v1/dealer/sales-assignments?company=VYAPAAR-01&subject=sales-1&party=D01', {
     token: 'owner-a',
   });
   assert.equal(revoke.status, 200);
   assert.equal(revoke.body.revoked, true);
 
-  const ordersAfter = await srv.req('GET', '/v1/dealer/orders?company=SS-DEMO', { token: 'sales-1' });
+  const ordersAfter = await srv.req('GET', '/v1/dealer/orders?company=VYAPAAR-01', { token: 'sales-1' });
   assert.equal(ordersAfter.status, 200);
   assert.deepEqual(ordersAfter.body.items, []);
 
-  const directParty = await srv.req('GET', '/v1/dealer/orders?company=SS-DEMO&party=D01', { token: 'sales-1' });
+  const directParty = await srv.req('GET', '/v1/dealer/orders?company=VYAPAAR-01&party=D01', { token: 'sales-1' });
   assert.equal(directParty.status, 403);
 
-  const invAfter = await srv.req('GET', `/v1/dealer/invoices/${invA.id}?company=SS-DEMO`, { token: 'sales-1' });
+  const invAfter = await srv.req('GET', `/v1/dealer/invoices/${invA.id}?company=VYAPAAR-01`, { token: 'sales-1' });
   assert.equal(invAfter.status, 403);
 });
 
@@ -297,7 +297,7 @@ test('Repeat order revalidates against current rate and flags requiresConfirmati
   const orderId = created.order.id;
 
   // Same rate: requiresConfirmation is false.
-  const same = await srv.req('POST', '/v1/dealer/orders/repeat?company=SS-DEMO', {
+  const same = await srv.req('POST', '/v1/dealer/orders/repeat?company=VYAPAAR-01', {
     token: 'dealer-a',
     body: { orderId },
   });
@@ -309,7 +309,7 @@ test('Repeat order revalidates against current rate and flags requiresConfirmati
   // Change rate -> repeat MUST flag requiresConfirmation with old vs new rate & updated total.
   await srv.ordersService.setPrice({ companyId: COMPANY_A.id, sku: 'T12', rate: '67.50', unit: 'kg', actorRef: 'owner-a' });
 
-  const repriced = await srv.req('POST', '/v1/dealer/orders/repeat?company=SS-DEMO', {
+  const repriced = await srv.req('POST', '/v1/dealer/orders/repeat?company=VYAPAAR-01', {
     token: 'dealer-a',
     body: { orderId },
   });
@@ -323,7 +323,7 @@ test('Repeat order revalidates against current rate and flags requiresConfirmati
   assert.equal(repriced.body.changedLines[0].newPriceVersion, 2);
 
   // Dealer B cannot repeat Dealer A's order even knowing orderId.
-  const crossDealer = await srv.req('POST', '/v1/dealer/orders/repeat?company=SS-DEMO', {
+  const crossDealer = await srv.req('POST', '/v1/dealer/orders/repeat?company=VYAPAAR-01', {
     token: 'dealer-b',
     body: { orderId },
   });
@@ -336,24 +336,24 @@ test('Cross-company access, party spoofing, and fixture-importer are denied with
 
   srv.dealerStore.bindDealer({ companyId: COMPANY_A.id, subject: 'dealer-a', partyCode: 'D01' });
 
-  const crossCo = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'other-owner' });
+  const crossCo = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'other-owner' });
   assert.equal(crossCo.status, 403);
 
-  const importer = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'fixture-importer' });
+  const importer = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'fixture-importer' });
   assert.equal(importer.status, 403);
 
   // Dealer A attempting to spoof party=D02 in query is denied.
-  const spoof = await srv.req('GET', '/v1/dealer/orders?company=SS-DEMO&party=D02', { token: 'dealer-a' });
+  const spoof = await srv.req('GET', '/v1/dealer/orders?company=VYAPAAR-01&party=D02', { token: 'dealer-a' });
   assert.equal(spoof.status, 403);
 
   // Non-admin dealer cannot create invites or sales assignments.
-  const dealerInvite = await srv.req('POST', '/v1/dealer/invites?company=SS-DEMO', {
+  const dealerInvite = await srv.req('POST', '/v1/dealer/invites?company=VYAPAAR-01', {
     token: 'dealer-a',
     body: { partyCode: 'D01' },
   });
   assert.equal(dealerInvite.status, 403);
 
-  const dealerAssign = await srv.req('POST', '/v1/dealer/sales-assignments?company=SS-DEMO', {
+  const dealerAssign = await srv.req('POST', '/v1/dealer/sales-assignments?company=VYAPAAR-01', {
     token: 'dealer-a',
     body: { subject: 'sales-1', partyCode: 'D01' },
   });
@@ -364,11 +364,90 @@ test('Active DEALER membership requires an active dealer binding', async (t) => 
   const srv = await startTestServer();
   t.after(srv.close);
 
-  const withoutBinding = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-member' });
+  const withoutBinding = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'dealer-member' });
   assert.equal(withoutBinding.status, 403);
 
   srv.dealerStore.bindDealer({ companyId: COMPANY_A.id, subject: 'dealer-member', partyCode: 'D01' });
 
-  const withBinding = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-member' });
+  const withBinding = await srv.req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', { token: 'dealer-member' });
   assert.equal(withBinding.status, 200);
+  assert.equal(withBinding.body.partyCode, 'D01');
+});
+
+test('POST /v1/dealer/orders forces bound party for DEALER and enforces SALES assignment', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+
+  await srv.ordersService.setPrice({ companyId: COMPANY_A.id, sku: 'T12', rate: '60.00', unit: 'kg', actorRef: 'owner-a' });
+  srv.dealerStore.bindDealer({ companyId: COMPANY_A.id, subject: 'dealer-a', partyCode: 'D01' });
+
+  // DEALER spoofing partyCode D02 still creates order under bound D01.
+  const dealerOrd = await srv.req('POST', '/v1/dealer/orders?company=VYAPAAR-01', {
+    token: 'dealer-a',
+    body: {
+      partyCode: 'D02',
+      godown: 'A',
+      lines: [{ sku: 'T12', qty: '10' }],
+      shipToAddress: 'Dealer Yard 1',
+      requestedDate: '2026-06-01',
+      freightPayer: 'COMPANY',
+    },
+  });
+  assert.equal(dealerOrd.status, 201);
+  assert.equal(dealerOrd.body.order.partyCode, 'D01');
+  assert.equal(dealerOrd.body.order.shipToAddress, 'Dealer Yard 1');
+  assert.equal(dealerOrd.body.order.requestedDate, '2026-06-01');
+  assert.equal(dealerOrd.body.order.freightPayer, 'COMPANY');
+
+  // SALES unassigned to D02 is blocked with 403.
+  const salesDenied = await srv.req('POST', '/v1/dealer/orders?company=VYAPAAR-01', {
+    token: 'sales-1',
+    body: {
+      partyCode: 'D02',
+      godown: 'A',
+      lines: [{ sku: 'T12', qty: '5' }],
+    },
+  });
+  assert.equal(salesDenied.status, 403);
+
+  // Assign SALES to D02 -> succeeds.
+  srv.dealerStore.assignSales({ companyId: COMPANY_A.id, subject: 'sales-1', partyCode: 'D02', assignedBy: 'owner-a', now: new Date().toISOString() });
+  const salesOk = await srv.req('POST', '/v1/dealer/orders?company=VYAPAAR-01', {
+    token: 'sales-1',
+    body: {
+      partyCode: 'D02',
+      godown: 'A',
+      lines: [{ sku: 'T12', qty: '5' }],
+    },
+  });
+  assert.equal(salesOk.status, 201);
+  assert.equal(salesOk.body.order.partyCode, 'D02');
+});
+
+test('Repeat order compares rates numerically across decimal scales', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+
+  srv.dealerStore.bindDealer({ companyId: COMPANY_A.id, subject: 'dealer-a', partyCode: 'D01' });
+  await srv.ordersService.setPrice({ companyId: COMPANY_A.id, sku: 'T12', rate: '60.00', unit: 'kg', actorRef: 'owner-a' });
+  const created = await srv.ordersService.createOrder({
+    companyId: COMPANY_A.id,
+    partyCode: 'D01',
+    godown: 'A',
+    lines: [{ sku: 'T12', qty: '10' }],
+    actorRef: 'owner-a',
+  });
+  // Simulate PG returning 6dp rate string on the order snapshot while version matches.
+  await srv.opsRepo.saveOrder({
+    ...created.order,
+    lines: [{ ...created.order.lines[0], rateSnapshot: '60.000000' }],
+  });
+
+  const repeat = await srv.req('POST', '/v1/dealer/orders/repeat?company=VYAPAAR-01', {
+    token: 'dealer-a',
+    body: { orderId: created.order.id },
+  });
+  assert.equal(repeat.status, 200);
+  assert.equal(repeat.body.requiresConfirmation, false);
+  assert.deepEqual(repeat.body.changedLines, []);
 });

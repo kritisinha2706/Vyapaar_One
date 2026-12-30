@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { AppError } from '../middleware/errorHandler.js';
 import { getDbClient, resolveActorMembership, resolveParty } from '../db/prisma.js';
 
 export function createPgDealerStore(prisma) {
@@ -12,6 +13,7 @@ export function createPgDealerStore(prisma) {
       const access = await client.partyAccess.findFirst({
         where: { companyId, membershipId: membership.id, relationship: 'DEALER_BINDING' },
         include: { party: true },
+        orderBy: { createdAt: 'asc' },
       });
       if (!access) return null;
       return {
@@ -58,6 +60,13 @@ export function createPgDealerStore(prisma) {
       const client = db();
       const id = randomUUID();
       const normalizedSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : null;
+      let targetMembership = null;
+      if (normalizedSubject) {
+        targetMembership = await resolveActorMembership(client, companyId, normalizedSubject);
+        if (!targetMembership) {
+          throw new AppError(404, 'NOT_FOUND', 'Active membership not found for dealer subject.');
+        }
+      }
       const row = await client.dealerInvite.create({
         data: {
           id,
@@ -81,28 +90,25 @@ export function createPgDealerStore(prisma) {
         revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
       };
 
-      if (invite.subject) {
-        const membership = await resolveActorMembership(client, companyId, invite.subject);
-        if (membership) {
-          const party = await resolveParty(client, companyId, partyCode);
-          await client.partyAccess.upsert({
-            where: {
-              companyId_membershipId_partyId_relationship: {
-                companyId,
-                membershipId: membership.id,
-                partyId: party.id,
-                relationship: 'DEALER_BINDING',
-              },
-            },
-            update: {},
-            create: {
+      if (targetMembership) {
+        const party = await resolveParty(client, companyId, partyCode);
+        await client.partyAccess.upsert({
+          where: {
+            companyId_membershipId_partyId_relationship: {
               companyId,
-              membershipId: membership.id,
+              membershipId: targetMembership.id,
               partyId: party.id,
               relationship: 'DEALER_BINDING',
             },
-          });
-        }
+          },
+          update: {},
+          create: {
+            companyId,
+            membershipId: targetMembership.id,
+            partyId: party.id,
+            relationship: 'DEALER_BINDING',
+          },
+        });
       }
 
       return invite;
@@ -154,7 +160,9 @@ export function createPgDealerStore(prisma) {
     async assignSales({ companyId, subject, partyCode, assignedBy, now }) {
       const client = db();
       const membership = await resolveActorMembership(client, companyId, subject);
-      if (!membership) return null;
+      if (!membership) {
+        throw new AppError(404, 'NOT_FOUND', 'Active membership not found for sales subject.');
+      }
       const party = await resolveParty(client, companyId, partyCode);
       await client.partyAccess.upsert({
         where: {

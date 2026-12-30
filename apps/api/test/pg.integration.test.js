@@ -53,7 +53,7 @@ describe('PostgreSQL pilot integration', () => {
         const baseUrl = `http://127.0.0.1:${server.address().port}`;
         const batch = JSON.parse(await readFile(fixturePath, 'utf8'));
 
-        const pubRes = await fetch(`${baseUrl}/v1/fixture/batches?company=SS-DEMO`, {
+        const pubRes = await fetch(`${baseUrl}/v1/fixture/batches?company=VYAPAAR-01`, {
           method: 'POST',
           headers: {
             Authorization: 'Bearer fixture-importer',
@@ -63,7 +63,7 @@ describe('PostgreSQL pilot integration', () => {
         });
         assert.equal(pubRes.status, 200);
 
-        const dashRes = await fetch(`${baseUrl}/v1/dashboard?company=SS-DEMO`, {
+        const dashRes = await fetch(`${baseUrl}/v1/dashboard?company=VYAPAAR-01`, {
           headers: { Authorization: 'Bearer fixture-owner' }
         });
         assert.equal(dashRes.status, 200);

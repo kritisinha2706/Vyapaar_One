@@ -47,7 +47,7 @@ function computeUnapplied(payment) {
   if (payment.unappliedAmount != null) return payment.unappliedAmount;
   if (payment.remainder != null) return payment.remainder;
   const amount = parseDecimal(payment.amount ?? payment.amountInr);
-  const applied = parseDecimal(payment.applied ?? payment.appliedAmount ?? '0');
+  const applied = parseDecimal(payment.allocatedAmount ?? payment.applied ?? payment.appliedAmount ?? '0');
   if (!amount || !applied) return null;
   const scale = Math.max(2, amount.fracPart.length, applied.fracPart.length);
   const toScaled = (p) => {
@@ -123,7 +123,7 @@ export function AccountingView({ actor, token, company }) {
     mutationFn: ({ jobId, expectedVersion }) =>
       reconcilePostingJob({ token: authToken, company, jobId, expectedVersion }),
     onSuccess: (data, vars) => {
-      const nextState = data?.state || data?.job?.state || 'reconciled';
+      const nextState = data?.postingJob?.state || data?.outcome || data?.state || data?.job?.state || 'reconciled';
       setFeedback({
         tone: 'success',
         title: 'Posting verified',
@@ -141,7 +141,15 @@ export function AccountingView({ actor, token, company }) {
 
   const verifiedDispatches = dispatches.filter((d) => {
     const s = String(d.status || d.state || '').toLowerCase();
-    return s === 'verified' || s === 'confirmed' || s === 'dispatched' || s === 'ready';
+    return (
+      s === 'verified' ||
+      s === 'confirmed' ||
+      s === 'dispatched' ||
+      s === 'ready' ||
+      s === 'delivered' ||
+      s === 'partially_delivered' ||
+      s === 'disputed'
+    );
   });
 
   const anyActionPending = approveMutation.isPending || reconcileMutation.isPending;
@@ -295,13 +303,13 @@ export function AccountingView({ actor, token, company }) {
                       ((preparedBy && currentActor === preparedBy) ||
                         (preparedBySubject && currentActor === preparedBySubject))
                   );
-                  const canApprove = stateKey === 'prepared' || stateKey === 'reviewed';
-                  const needsVerify = stateKey === 'unknown' || stateKey === 'conflict';
+                  const canApprove = stateKey === 'prepared';
+                  const needsVerify = stateKey === 'unknown' || stateKey === 'submitted';
 
                   return (
                     <tr key={id}>
                       <td><strong>{jobRef}</strong></td>
-                      <td>{job.voucherRef ?? job.reference ?? job.invoiceId ?? '—'}</td>
+                      <td>{job.correlationRef ?? job.voucherRef ?? job.reference ?? job.invoiceId ?? '—'}</td>
                       <td>{preparedBy ?? '—'}</td>
                       <td className="num-col tabular">
                         <strong>{formatINR(job.amount ?? job.totalInr ?? job.amountInr)}</strong>
@@ -412,7 +420,7 @@ export function AccountingView({ actor, token, company }) {
                       <td><strong>{p.reference ?? p.number ?? id}</strong></td>
                       <td>{p.party ?? p.partyCode ?? '—'}</td>
                       <td className="num-col tabular">{formatINR(p.amount ?? p.amountInr)}</td>
-                      <td className="num-col tabular">{formatINR(p.applied ?? p.appliedAmount ?? '0.00')}</td>
+                      <td className="num-col tabular">{formatINR(p.allocatedAmount ?? p.applied ?? p.appliedAmount ?? '0.00')}</td>
                       <td className="num-col tabular">
                         <strong style={hasRemainder ? { color: 'var(--warning)' } : undefined}>
                           {formatINR(unapplied)}
@@ -478,7 +486,7 @@ export function AccountingView({ actor, token, company }) {
                       <td><strong>{inv.number ?? inv.invoiceNo ?? id}</strong></td>
                       <td>{inv.party ?? inv.partyCode ?? '—'}</td>
                       <td className="num-col tabular">{formatINR(inv.amount ?? inv.totalInr ?? inv.totalAmount)}</td>
-                      <td className="num-col tabular"><strong>{formatINR(inv.open ?? inv.openAmount ?? inv.balance)}</strong></td>
+                      <td className="num-col tabular"><strong>{formatINR(inv.outstandingAmount ?? inv.open ?? inv.openAmount ?? inv.balance)}</strong></td>
                       <td>
                         <span className={`badge badge-${tone}`}>{invStatus}</span>
                       </td>

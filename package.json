@@ -14,14 +14,14 @@
   },
   "scripts": {
     "dev": "npm --workspace @vyapaar/api run dev",
-    "dev:demo": "node scripts/dev-server.js",
+    "dev:inproduction": "node scripts/dev-server.js",
     "start": "npm --workspace @vyapaar/api run start",
     "lint": "node scripts/check-syntax.js",
     "typecheck": "node scripts/check-syntax.js",
     "test": "npm --workspace @vyapaar/domain test && npm --workspace @vyapaar/contracts test && npm --workspace @vyapaar/api test && npm --workspace @vyapaar/connector test",
     "db:migrate": "npm --workspace @vyapaar/api run db:migrate",
     "db:seed": "npm --workspace @vyapaar/api run db:seed",
-    "demo": "node scripts/demo.js",
+    "inproduction": "node scripts/demo.js",
     "verify:pack": "python verify.py"
   },
   "dependencies": {

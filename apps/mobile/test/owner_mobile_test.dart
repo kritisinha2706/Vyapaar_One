@@ -10,13 +10,13 @@ import 'package:vyapaar_mobile/screens/dealer_screen.dart';
 import 'package:vyapaar_mobile/state.dart';
 
 SnapshotMeta _meta({
-  String company = 'SS-DEMO',
+  String company = 'VYAPAAR-01',
   bool stale = false,
   bool fixture = true,
 }) {
   return SnapshotMeta(
     company: company,
-    batch: 'DEMO-001',
+    batch: 'INPROD-001',
     cutoff: '2026-12-23T05:00:00Z',
     date: '2026-12-23',
     stale: stale,
@@ -25,7 +25,7 @@ SnapshotMeta _meta({
 }
 
 DashboardSummary _summary({
-  String company = 'SS-DEMO',
+  String company = 'VYAPAAR-01',
   bool stale = false,
   String sales = '180000.00',
   String purchases = '125000.00',
@@ -177,7 +177,7 @@ class FakePilotApiClient implements PilotApiClient {
   }) {
     return Future.value(const [
       DealerCatalogueItem(
-        brand: 'Demo Steel',
+        brand: 'VyapaarOne Core',
         grade: 'TMT',
         diameterMm: 12,
         sku: 'T12',
@@ -237,11 +237,11 @@ void main() {
     expect(formatIst('2026-12-23T05:00:00Z'), '23 Dec 2026, 10:30 IST');
   });
 
-  testWidgets('renders M01 fixture totals and Demo data badge', (tester) async {
+  testWidgets('renders M01 totals without demo data badge', (tester) async {
     await _pumpApp(tester, FakePilotApiClient());
     await _signInAsOwner(tester);
 
-    expect(find.text('Demo data'), findsOneWidget);
+    expect(find.text('Demo data'), findsNothing);
     expect(find.text('₹1,20,000.00'), findsOneWidget);
     expect(find.text('₹60,000.00'), findsOneWidget);
     expect(find.text('₹20,000.00'), findsOneWidget);
@@ -369,13 +369,13 @@ void main() {
 
     final client = FakePilotApiClient(
       onDashboard: (_, company) {
-        if (company == 'OTHER-CO') return otherCoCompleter.future;
-        return Future.value(_summary(company: 'SS-DEMO'));
+        if (company == 'MERIDIAN-02') return otherCoCompleter.future;
+        return Future.value(_summary(company: 'VYAPAAR-01'));
       },
       onStatus: (_, company) {
-        if (company == 'OTHER-CO') return otherStatusCompleter.future;
+        if (company == 'MERIDIAN-02') return otherStatusCompleter.future;
         return Future.value(
-          SyncStatus(meta: _meta(company: 'SS-DEMO'), lastAttempt: 'published'),
+          SyncStatus(meta: _meta(company: 'VYAPAAR-01'), lastAttempt: 'published'),
         );
       },
     );
@@ -384,26 +384,26 @@ void main() {
     await _signInAsOwner(tester);
     expect(find.text('₹1,20,000.00'), findsOneWidget);
 
-    // Switch company to OTHER-CO while its request is still in-flight.
+    // Switch company to MERIDIAN-02 while its request is still in-flight.
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OTHER-CO').last);
+    await tester.tap(find.text('MERIDIAN-02').last);
     await tester.pump();
 
     expect(find.text('₹1,20,000.00'), findsNothing);
     expect(find.text('Loading figures...'), findsOneWidget);
 
-    // Complete OTHER-CO response and verify new figures render.
+    // Complete MERIDIAN-02 response and verify new figures render.
     otherCoCompleter.complete(
       _summary(
-        company: 'OTHER-CO',
+        company: 'MERIDIAN-02',
         outstanding: '45000.00',
         overdue: '5000.00',
         unknownDue: '0.00',
       ),
     );
     otherStatusCompleter.complete(
-      SyncStatus(meta: _meta(company: 'OTHER-CO'), lastAttempt: 'published'),
+      SyncStatus(meta: _meta(company: 'MERIDIAN-02'), lastAttempt: 'published'),
     );
     await tester.pumpAndSettle();
 
@@ -454,27 +454,27 @@ void main() {
         dashboardCalls.add(company);
         return _summary(
           company: company,
-          outstanding: company == 'OTHER-CO' ? '45000.00' : '120000.00',
+          outstanding: company == 'MERIDIAN-02' ? '45000.00' : '120000.00',
         );
       },
     );
 
     await _pumpApp(tester, client);
     await _signInAsOwner(tester);
-    expect(dashboardCalls, ['SS-DEMO']);
+    expect(dashboardCalls, ['VYAPAAR-01']);
 
     // Switch A -> B
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OTHER-CO').last);
+    await tester.tap(find.text('MERIDIAN-02').last);
     await tester.pumpAndSettle();
-    expect(dashboardCalls, ['SS-DEMO', 'OTHER-CO']);
+    expect(dashboardCalls, ['VYAPAAR-01', 'MERIDIAN-02']);
 
-    // Switch B -> A: must refetch SS-DEMO with a new epoch instead of reusing cache.
+    // Switch B -> A: must refetch VYAPAAR-01 with a new epoch instead of reusing cache.
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SS-DEMO').last);
+    await tester.tap(find.text('VYAPAAR-01').last);
     await tester.pumpAndSettle();
-    expect(dashboardCalls, ['SS-DEMO', 'OTHER-CO', 'SS-DEMO']);
+    expect(dashboardCalls, ['VYAPAAR-01', 'MERIDIAN-02', 'VYAPAAR-01']);
   });
 }

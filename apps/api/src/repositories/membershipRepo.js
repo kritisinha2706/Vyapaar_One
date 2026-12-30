@@ -80,7 +80,7 @@ export function createPgMembershipRepo(prisma) {
       authSubject,
       displayName,
       role,
-      allLocations = false,
+      allLocations,
       godownCodes,
       actorRef,
       requestId,
@@ -93,10 +93,7 @@ export function createPgMembershipRepo(prisma) {
           authSubject,
           displayName: displayName || authSubject,
         },
-        update: {
-          ...(displayName ? { displayName } : {}),
-          disabledAt: null,
-        },
+        update: {},
       });
 
       const existing = await client.membership.findUnique({
@@ -117,7 +114,7 @@ export function createPgMembershipRepo(prisma) {
           where: { id: existing.id },
           data: {
             active: true,
-            allLocations,
+            allLocations: allLocations ?? existing.allLocations,
             version: { increment: 1 },
           },
           include: { user: true, godowns: { include: { godown: true } } },
@@ -130,7 +127,7 @@ export function createPgMembershipRepo(prisma) {
             userId: user.id,
             role,
             active: true,
-            allLocations,
+            allLocations: allLocations ?? false,
           },
           include: { user: true, godowns: { include: { godown: true } } },
         });
@@ -380,7 +377,7 @@ export function createMemoryMembershipRepo({
       authSubject,
       displayName,
       role,
-      allLocations = false,
+      allLocations,
       godownCodes,
       actorRef,
       requestId,
@@ -396,8 +393,6 @@ export function createMemoryMembershipRepo({
           disabledAt: null,
         };
         usersBySubject.set(authSubject, user);
-      } else if (displayName) {
-        user.displayName = displayName;
       }
 
       const existing = [...memberships.values()].find(
@@ -411,7 +406,7 @@ export function createMemoryMembershipRepo({
           ...existing,
           displayName: user.displayName,
           active: true,
-          allLocations,
+          allLocations: allLocations ?? existing.allLocations,
           godownCodes: resolvedGodowns ?? existing.godownCodes,
           updatedAt: now,
           version: existing.version + 1,
@@ -426,7 +421,7 @@ export function createMemoryMembershipRepo({
           displayName: user.displayName,
           role,
           active: true,
-          allLocations,
+          allLocations: allLocations ?? false,
           godownCodes: resolvedGodowns ?? [],
           createdAt: now,
           updatedAt: now,

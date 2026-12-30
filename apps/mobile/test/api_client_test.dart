@@ -57,8 +57,8 @@ void main() {
       () async {
     final adapter = _StubAdapter((_) => _jsonResponse(200, {
           'meta': {
-            'company': 'SS-DEMO',
-            'batch': 'DEMO-001',
+            'company': 'VYAPAAR-01',
+            'batch': 'INPROD-001',
             'cutoff': '2026-12-23T05:00:00Z',
             'date': '2026-12-23',
             'stale': false,
@@ -74,14 +74,14 @@ void main() {
     final client = _makeClient(adapter);
     final summary = await client.getDashboard(
       token: 'fixture-owner',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
     );
 
     expect(adapter.lastRequest?.path, '/v1/dashboard');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Authorization'], 'Bearer fixture-owner');
     expect(summary.outstanding, '120000.00');
-    expect(summary.meta.batch, 'DEMO-001');
+    expect(summary.meta.batch, 'INPROD-001');
   });
 
   test('health endpoints call /health/live and /health/ready without auth',
@@ -110,9 +110,9 @@ void main() {
     final adapter = _StubAdapter((req) {
       if (req.path == '/v1/sync/attempts') {
         return _jsonResponse(200, {
-          'company': 'SS-DEMO',
+          'company': 'VYAPAAR-01',
           'items': [
-            {'id': 'att-1', 'status': 'SUCCEEDED', 'batch': 'DEMO-001'},
+            {'id': 'att-1', 'status': 'SUCCEEDED', 'batch': 'INPROD-001'},
           ],
         });
       }
@@ -122,27 +122,27 @@ void main() {
 
     await client.publishFixtureBatch(
       token: 'fixture-importer',
-      company: 'SS-DEMO',
-      body: {'batch': 'DEMO-002'},
+      company: 'VYAPAAR-01',
+      body: {'batch': 'INPROD-002'},
       idempotencyKey: 'idem-batch-1',
     );
     expect(adapter.lastRequest?.method, 'POST');
     expect(adapter.lastRequest?.path, '/v1/fixture/batches');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Idempotency-Key'], 'idem-batch-1');
 
     final attempts = await client.getSyncAttempts(
       token: 'fixture-owner',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       limit: 10,
     );
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/sync/attempts');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'limit': 10,
     });
-    expect(attempts.company, 'SS-DEMO');
+    expect(attempts.company, 'VYAPAAR-01');
     expect(attempts.items.single.id, 'att-1');
   });
 
@@ -157,7 +157,7 @@ void main() {
           'requestId': 'req-1',
         }));
     await expectLater(
-      client.getSyncStatus(token: 'fixture-owner', company: 'OTHER-CO'),
+      client.getSyncStatus(token: 'fixture-owner', company: 'MERIDIAN-02'),
       throwsA(
         isA<PilotApiException>()
             .having((e) => e.code, 'code', 'NO_SNAPSHOT')
@@ -171,7 +171,7 @@ void main() {
           'requestId': 'req-2',
         }));
     await expectLater(
-      client.getDashboard(token: 'fixture-disabled', company: 'SS-DEMO'),
+      client.getDashboard(token: 'fixture-disabled', company: 'VYAPAAR-01'),
       throwsA(
         isA<PilotApiException>()
             .having((e) => e.code, 'code', 'FORBIDDEN')
@@ -195,7 +195,7 @@ void main() {
     dio.httpClientAdapter = _StubAdapter(
         (_) => _textResponse(200, 'not-json', contentType: 'text/plain'));
     await expectLater(
-      client.getInventoryBalances(token: 'fixture-owner', company: 'SS-DEMO'),
+      client.getInventoryBalances(token: 'fixture-owner', company: 'VYAPAAR-01'),
       throwsA(
         isA<PilotApiException>()
             .having((e) => e.code, 'code', 'INVALID_RESPONSE'),
@@ -215,7 +215,7 @@ void main() {
     await expectLater(
       client.approveOrder(
         token: 'fixture-owner',
-        company: 'SS-DEMO',
+        company: 'VYAPAAR-01',
         orderId: 'ord-1',
       ),
       throwsA(
@@ -234,43 +234,43 @@ void main() {
 
     await client.getInventoryBalances(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       godown: 'Y1',
       sku: 'T12',
     );
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/inventory/balances');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'godown': 'Y1',
       'sku': 'T12',
     });
 
     await client.getInventoryMovements(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       godown: 'Y1',
     );
     expect(adapter.lastRequest?.path, '/v1/inventory/movements');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'godown': 'Y1',
     });
 
     await client.recordInventoryOpening(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'sku': 'T12', 'qty': '100'},
       idempotencyKey: 'k-open',
     );
     expect(adapter.lastRequest?.method, 'POST');
     expect(adapter.lastRequest?.path, '/v1/inventory/opening');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-open');
 
     await client.recordInventoryDamage(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'sku': 'T12', 'qty': '2'},
     );
     expect(adapter.lastRequest?.path, '/v1/inventory/damage');
@@ -278,24 +278,24 @@ void main() {
 
     await client.disposeInventoryDamage(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'sku': 'T12', 'qty': '1'},
     );
     expect(adapter.lastRequest?.path, '/v1/inventory/dispose-damage');
 
-    await client.rebuildCheckInventory(token: 't', company: 'SS-DEMO');
+    await client.rebuildCheckInventory(token: 't', company: 'VYAPAAR-01');
     expect(adapter.lastRequest?.path, '/v1/inventory/rebuild-check');
 
     await client.createPurchaseOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'supplier': 'SUP-1'},
     );
     expect(adapter.lastRequest?.path, '/v1/purchase-orders');
 
     await client.receivePurchaseOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       purchaseOrderId: 'po/1',
       body: {'qty': '10'},
     );
@@ -303,35 +303,35 @@ void main() {
 
     await client.createTransfer(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'from': 'Y1', 'to': 'Y2'},
     );
     expect(adapter.lastRequest?.path, '/v1/transfers');
 
     await client.shipTransfer(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       transferId: 'tr-1',
     );
     expect(adapter.lastRequest?.path, '/v1/transfers/tr-1/ship');
 
     await client.receiveTransfer(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       transferId: 'tr-1',
     );
     expect(adapter.lastRequest?.path, '/v1/transfers/tr-1/receive');
 
     await client.createCount(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'godown': 'Y1'},
     );
     expect(adapter.lastRequest?.path, '/v1/counts');
 
     await client.approveCount(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       countId: 'cnt-1',
     );
     expect(adapter.lastRequest?.path, '/v1/counts/cnt-1/approve');
@@ -344,28 +344,28 @@ void main() {
 
     await client.listOrders(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       party: 'D01',
       status: 'SUBMITTED',
     );
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/orders');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'party': 'D01',
       'status': 'SUBMITTED',
     });
 
     await client.getOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
     );
     expect(adapter.lastRequest?.path, '/v1/orders/ord-1');
 
     await client.submitOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
       expectedVersion: 1,
       idempotencyKey: 'k-sub',
@@ -377,14 +377,14 @@ void main() {
 
     await client.approveOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
       expectedVersion: 2,
       exceptionDecision: {'action': 'OVERRIDE', 'reason': 'Approved by owner'},
       idempotencyKey: 'k-app',
     );
     expect(adapter.lastRequest?.path, '/v1/orders/ord-1/approve');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Idempotency-Key'], 'k-app');
     expect(adapter.lastRequest?.data, {
       'expectedVersion': 2,
@@ -393,7 +393,7 @@ void main() {
 
     await client.cancelOrderRemainder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
       expectedVersion: 3,
       reason: 'Short supply',
@@ -406,14 +406,14 @@ void main() {
 
     await client.setPrice(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'sku': 'T12', 'rate': '65.00'},
     );
     expect(adapter.lastRequest?.path, '/v1/pricing');
 
     await client.setDealerTerms(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'partyCode': 'D01', 'creditLimit': '500000.00'},
     );
     expect(adapter.lastRequest?.path, '/v1/dealer-terms');
@@ -426,21 +426,21 @@ void main() {
 
     await client.listDispatches(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
       status: 'DISPATCHED',
     );
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/dispatches');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'orderId': 'ord-1',
       'status': 'DISPATCHED',
     });
 
     await client.recordDelivery(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       dispatchId: 'dsp-1',
       body: {'receivedBy': 'Store'},
     );
@@ -449,7 +449,7 @@ void main() {
 
     await client.listInvoices(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       party: 'D01',
       status: 'OPEN',
     );
@@ -457,7 +457,7 @@ void main() {
 
     await client.createInvoice(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'partyCode': 'D01'},
     );
     expect(adapter.lastRequest?.method, 'POST');
@@ -465,7 +465,7 @@ void main() {
 
     await client.linkInvoiceToDispatch(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       invoiceId: 'inv-1',
       body: {'dispatchId': 'dsp-1'},
     );
@@ -473,14 +473,14 @@ void main() {
 
     await client.listPayments(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       party: 'D01',
     );
     expect(adapter.lastRequest?.path, '/v1/payments');
 
     await client.recordPayment(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'amount': '5000.00'},
       idempotencyKey: 'k-pay',
     );
@@ -490,7 +490,7 @@ void main() {
 
     await client.allocatePayment(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       paymentId: 'pay-1',
       body: {'invoiceId': 'inv-1', 'amount': '5000.00'},
     );
@@ -498,18 +498,18 @@ void main() {
 
     await client.listPostingJobs(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       state: 'PREPARED',
     );
     expect(adapter.lastRequest?.path, '/v1/posting-jobs');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'state': 'PREPARED',
     });
 
     await client.preparePostingJob(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       body: {'invoiceId': 'inv-1'},
     );
     expect(adapter.lastRequest?.method, 'POST');
@@ -517,7 +517,7 @@ void main() {
 
     await client.approvePostingJob(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       jobId: 'job-1',
       expectedVersion: 1,
     );
@@ -526,7 +526,7 @@ void main() {
 
     await client.submitPostingJob(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       jobId: 'job-1',
       expectedVersion: 2,
     );
@@ -535,7 +535,7 @@ void main() {
 
     await client.reconcilePostingJob(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       jobId: 'job-1',
     );
     expect(adapter.lastRequest?.path, '/v1/posting-jobs/job-1/reconcile');
@@ -548,13 +548,13 @@ void main() {
 
     await client.createDealerInvite(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       partyCode: 'D01',
       subject: 'dealer-1',
     );
     expect(adapter.lastRequest?.method, 'POST');
     expect(adapter.lastRequest?.path, '/v1/dealer/invites');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.data, {
       'partyCode': 'D01',
       'subject': 'dealer-1',
@@ -562,14 +562,14 @@ void main() {
 
     await client.revokeDealerInvite(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       inviteId: 'inv-1',
     );
     expect(adapter.lastRequest?.path, '/v1/dealer/invites/inv-1/revoke');
 
     await client.assignSalesToDealer(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       subject: 'sales-1',
       partyCode: 'D01',
     );
@@ -578,7 +578,7 @@ void main() {
 
     await client.revokeSalesFromDealer(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       subject: 'sales-1',
       party: 'D01',
       idempotencyKey: 'k-del',
@@ -586,7 +586,7 @@ void main() {
     expect(adapter.lastRequest?.method, 'DELETE');
     expect(adapter.lastRequest?.path, '/v1/dealer/sales-assignments');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'subject': 'sales-1',
       'party': 'D01',
     });
@@ -594,45 +594,45 @@ void main() {
 
     await client.listDealerOrders(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       party: 'D01',
     );
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/dealer/orders');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'party': 'D01',
     });
 
     await client.getDealerInvoice(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       invoiceId: 'dinv-1',
       view: 'summary',
     );
     expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1');
     expect(adapter.lastRequest?.queryParameters, {
-      'company': 'SS-DEMO',
+      'company': 'VYAPAAR-01',
       'view': 'summary',
     });
 
     await client.getDealerInvoiceExport(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       invoiceId: 'dinv-1',
     );
     expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1/export');
 
     await client.getDealerInvoiceSlip(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       invoiceId: 'dinv-1',
     );
     expect(adapter.lastRequest?.path, '/v1/dealer/invoices/dinv-1/slip');
 
     await client.repeatDealerOrder(
       token: 't',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       orderId: 'ord-1',
     );
     expect(adapter.lastRequest?.method, 'POST');
@@ -649,7 +649,7 @@ void main() {
 
     final result = await client.submitDispatch(
       token: 'fixture-owner',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       vehicleNo: 'MH-12-AB-1234',
       grossKg: '1500',
       tareKg: '500',
@@ -661,7 +661,7 @@ void main() {
 
     expect(adapter.lastRequest?.method, 'POST');
     expect(adapter.lastRequest?.path, '/v1/dispatches');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Authorization'], 'Bearer fixture-owner');
     expect(adapter.lastRequest?.headers['Idempotency-Key'], 'idem-dsp-1');
     expect(adapter.lastRequest?.data['vehicleNo'], 'MH-12-AB-1234');
@@ -670,11 +670,11 @@ void main() {
 
   test('fetchDealerCatalogue parses backend items and maps errors', () async {
     final adapter = _StubAdapter((_) => _jsonResponse(200, {
-          'company': 'SS-DEMO',
+          'company': 'VYAPAAR-01',
           'items': [
             {
               'sku': 'T12',
-              'brand': 'Demo Steel',
+              'brand': 'VyapaarOne Core',
               'category': 'TMT',
               'unit': 'kg',
               'rate': '62.00',
@@ -682,7 +682,7 @@ void main() {
             },
             {
               'sku': 'C50',
-              'brand': 'Demo Cement',
+              'brand': 'VyapaarOne Supply',
               'category': 'OPC',
               'unit': 'bag',
               'rate': '380.00',
@@ -694,21 +694,61 @@ void main() {
 
     final items = await client.fetchDealerCatalogue(
       token: 'fixture-owner',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
     );
 
     expect(adapter.lastRequest?.method, 'GET');
     expect(adapter.lastRequest?.path, '/v1/dealer/catalogue');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Authorization'], 'Bearer fixture-owner');
     expect(items.length, 2);
     expect(items[0].sku, 'T12');
-    expect(items[0].brand, 'Demo Steel');
+    expect(items[0].brand, 'VyapaarOne Core');
     expect(items[0].grade, 'TMT');
     expect(items[0].diameterMm, 12);
     expect(items[0].rate, '62.00');
     expect(items[1].sku, 'C50');
     expect(items[1].rate, '380.00');
+
+    // Trailing diameter only (SHY-550D-10 -> 10, not 55010).
+    final parsed = parseDealerCatalogueItems({
+      'items': [
+        {'sku': 'SHY-550D-10', 'brand': 'Shyam', 'category': 'Fe550D', 'unit': 'MT', 'rate': '60000'},
+      ],
+    });
+    expect(parsed.single.diameterMm, 10);
+  });
+
+  test('bare 409 maps to CONFLICT and empty partyCode/godown are omitted on dealer order',
+      () async {
+    final adapter = _StubAdapter((_) => ResponseBody.fromString('conflict', 409));
+    final client = _makeClient(adapter);
+    await expectLater(
+      client.getDashboard(token: 't', company: 'VYAPAAR-01'),
+      throwsA(
+        isA<PilotApiException>()
+            .having((e) => e.code, 'code', 'CONFLICT')
+            .having((e) => e.statusCode, 'statusCode', 409),
+      ),
+    );
+
+    final okAdapter = _StubAdapter((_) => _jsonResponse(201, {
+          'order': {'id': 'ord-1', 'number': 'SO-1'},
+        }));
+    final okClient = _makeClient(okAdapter);
+    await okClient.submitDealerOrder(
+      token: 't',
+      company: 'VYAPAAR-01',
+      partyCode: '',
+      godown: '',
+      lines: const [{'sku': 'T12', 'qty': '1', 'unit': 'kg'}],
+      shipToAddress: 'Site',
+      requestedDate: '2026-12-31',
+      freightPayer: 'To-pay',
+    );
+    expect(okAdapter.lastRequest?.path, '/v1/dealer/orders');
+    expect(okAdapter.lastRequest?.data.containsKey('partyCode'), isFalse);
+    expect(okAdapter.lastRequest?.data.containsKey('godown'), isFalse);
   });
 
   test('submitDealerOrder posts order with Idempotency-Key and returns server ref',
@@ -722,7 +762,7 @@ void main() {
 
     final ref = await client.submitDealerOrder(
       token: 'fixture-owner',
-      company: 'SS-DEMO',
+      company: 'VYAPAAR-01',
       partyCode: 'D01',
       lines: const [
         {'sku': 'T12', 'qty': '10', 'unit': 'kg'},
@@ -734,8 +774,8 @@ void main() {
     );
 
     expect(adapter.lastRequest?.method, 'POST');
-    expect(adapter.lastRequest?.path, '/v1/orders');
-    expect(adapter.lastRequest?.queryParameters, {'company': 'SS-DEMO'});
+    expect(adapter.lastRequest?.path, '/v1/dealer/orders');
+    expect(adapter.lastRequest?.queryParameters, {'company': 'VYAPAAR-01'});
     expect(adapter.lastRequest?.headers['Authorization'], 'Bearer fixture-owner');
     expect(adapter.lastRequest?.headers['Idempotency-Key'], 'idem-ord-99');
     expect(adapter.lastRequest?.data['partyCode'], 'D01');
@@ -752,7 +792,7 @@ void main() {
     await expectLater(
       client.submitDealerOrder(
         token: 'fixture-owner',
-        company: 'SS-DEMO',
+        company: 'VYAPAAR-01',
         partyCode: 'D01',
         lines: const [],
         shipToAddress: 'Plot 7',
