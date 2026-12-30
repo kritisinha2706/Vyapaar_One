@@ -140,32 +140,43 @@ function mapOrderRow(row) {
     }
     const unitRate = decStr(l.rateSnapshot, 6);
     const lineAmount = formatDecimal(lineAmtBig, 2);
+    const reservedBig = (l.reservations ?? []).reduce(
+      (sum, r) => sum + toBig(r.allocated, 6) - toBig(r.consumed, 6) - toBig(r.released, 6),
+      0n
+    );
+    const parsedPriceVer = /^v(\d+)$/.exec(l.priceRef ?? '');
     return {
       id: l.id,
       sku: l.variant.sku,
       qty: decStr(l.orderedQty, 6),
+      unit: l.unit,
       unitRate,
-      rateSnapshot: unitRate,
-      priceVersion: l.priceVersion ?? 1,
+      rateSnapshot: formatDecimal(rateMoneyBig, 2),
+      priceVersion: parsedPriceVer ? Number.parseInt(parsedPriceVer[1], 10) : (l.priceVersion ?? 1),
       lineAmount,
       amount: lineAmount,
+      reservedQty: formatDecimal(reservedBig > 0n ? reservedBig : 0n, 6),
+      shippedQty: decStr(l.approvedQty, 6),
       fulfilledQty: decStr(l.approvedQty, 6),
       cancelledQty: decStr(l.cancelledQty, 6),
     };
   });
 
   const totalAmount = formatDecimal(totalAmountBig, 2);
+  const activeExposure =
+    row.status === 'APPROVED' || row.status === 'PARTIALLY_CANCELLED'
+      ? totalAmount
+      : '0.00';
   return {
     id: row.id,
     companyId: row.companyId,
+    number: row.number,
     partyCode: row.party.code,
     godown: godownCode,
     status: row.status,
     totalAmount,
-    exposureAmount:
-      row.status === 'APPROVED' || row.status === 'PARTIALLY_CANCELLED'
-        ? totalAmount
-        : '0.00',
+    reservedAmount: activeExposure,
+    exposureAmount: activeExposure,
     createdBy: row.submitter?.user?.authSubject ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -174,9 +185,12 @@ function mapOrderRow(row) {
     reservations,
     decisions: (row.decisions ?? []).map((d) => ({
       id: d.id,
+      action: d.outcome,
       outcome: d.outcome,
       reason: d.reason,
+      actorRef: d.reviewer?.user?.authSubject ?? null,
       decidedBy: d.reviewer?.user?.authSubject ?? null,
+      at: d.decidedAt.toISOString(),
       decidedAt: d.decidedAt.toISOString(),
     })),
   };
@@ -403,7 +417,9 @@ export function createPgOpsRepo(prisma) {
 
     async savePurchaseOrder(po) {
       const client = db();
-      const supplier = await resolveParty(client, po.companyId, po.supplierCode ?? 'SUP-01');
+      const supplierCode = po.supplierCode ?? po.supplier ?? 'SUP-01';
+      const orderedQty = po.ordered ?? po.qty ?? '0';
+      const supplier = await resolveParty(client, po.companyId, supplierCode);
       const destination = await resolveGodown(client, po.companyId, po.godown);
       const variant = await resolveVariant(client, po.companyId, po.sku);
 
@@ -433,7 +449,7 @@ export function createPgOpsRepo(prisma) {
               create: {
                 companyId: po.companyId,
                 variantId: variant.id,
-                orderedQty: decStr(po.qty, 6),
+                orderedQty: decStr(orderedQty, 6),
                 rate: decStr(po.rate ?? 0, 6),
                 unit: po.unit ?? 'MT',
               },
@@ -444,14 +460,17 @@ export function createPgOpsRepo(prisma) {
       }
 
       const line = row.lines[0];
+      const orderedStr = line ? decStr(line.orderedQty, 6) : decStr(orderedQty, 6);
       return {
         ...po,
         id: row.id,
         companyId: row.companyId,
         supplierCode: row.supplier.code,
+        supplier: row.supplier.code,
         godown: row.destination.code,
         sku: line?.variant?.sku ?? po.sku,
-        qty: line ? decStr(line.orderedQty, 6) : po.qty,
+        qty: orderedStr,
+        ordered: orderedStr,
         status: row.status,
         version: row.version,
       };
@@ -477,15 +496,26 @@ export function createPgOpsRepo(prisma) {
         damagedQtyBig += toBig(r.damaged, 6);
         rejectedQtyBig += toBig(r.rejected, 6);
       }
+      const orderedBig = line ? toBig(line.orderedQty, 6) : 0n;
+      const pendingBig = orderedBig - receivedQtyBig;
+      const orderedStr = formatDecimal(orderedBig, 6);
+      const receivedStr = formatDecimal(receivedQtyBig, 6);
+      const damagedStr = formatDecimal(damagedQtyBig, 6);
+      const pendingStr = formatDecimal(pendingBig > 0n ? pendingBig : 0n, 6);
       return {
         id: row.id,
         companyId: row.companyId,
         supplierCode: row.supplier.code,
+        supplier: row.supplier.code,
         godown: row.destination.code,
         sku: line?.variant?.sku ?? '',
-        qty: line ? decStr(line.orderedQty, 6) : '0.000000',
-        receivedQty: formatDecimal(receivedQtyBig, 6),
-        damagedQty: formatDecimal(damagedQtyBig, 6),
+        qty: orderedStr,
+        ordered: orderedStr,
+        received: receivedStr,
+        damaged: damagedStr,
+        pending: pendingStr,
+        receivedQty: receivedStr,
+        damagedQty: damagedStr,
         rejectedQty: formatDecimal(rejectedQtyBig, 6),
         status: row.status,
         version: row.version,
@@ -521,7 +551,11 @@ export function createPgOpsRepo(prisma) {
       if (!po || po.lines.length === 0) {
         throw new Error(`Purchase order ${receipt.poId} not found`);
       }
-      const receivedBy = await getRequiredActorMembershipId(client, receipt.companyId, receipt.actorRef);
+      const receivedBy = await getRequiredActorMembershipId(
+        client,
+        receipt.companyId,
+        receipt.actorRef ?? receipt.receivedBy
+      );
       const created = await client.receipt.create({
         data: {
           id: receipt.id ?? randomUUID(),
@@ -534,9 +568,9 @@ export function createPgOpsRepo(prisma) {
             create: {
               companyId: receipt.companyId,
               purchaseLineId: po.lines[0].id,
-              accepted: decStr(receipt.acceptedQty ?? 0, 6),
-              damaged: decStr(receipt.damagedQty ?? 0, 6),
-              rejected: decStr(receipt.rejectedQty ?? 0, 6),
+              accepted: decStr(receipt.acceptedQty ?? receipt.accepted ?? 0, 6),
+              damaged: decStr(receipt.damagedQty ?? receipt.damaged ?? 0, 6),
+              rejected: decStr(receipt.rejectedQty ?? receipt.rejected ?? 0, 6),
             },
           },
         },
@@ -565,9 +599,9 @@ export function createPgOpsRepo(prisma) {
           await client.transferLine.update({
             where: { companyId_id: { companyId: trf.companyId, id: existing.lines[0].id } },
             data: {
-              shipped: decStr(trf.qty, 6),
-              received: decStr(trf.receivedQty ?? 0, 6),
-              lossApproved: decStr(trf.lossQty ?? 0, 6),
+              shipped: decStr(trf.shipped ?? trf.qty, 6),
+              received: decStr(trf.receivedQty ?? trf.received ?? 0, 6),
+              lossApproved: decStr(trf.lossQty ?? trf.lossApproved ?? 0, 6),
             },
           });
         }
@@ -585,9 +619,9 @@ export function createPgOpsRepo(prisma) {
             create: {
               companyId: trf.companyId,
               variantId: variant.id,
-              shipped: decStr(trf.qty, 6),
-              received: decStr(trf.receivedQty ?? 0, 6),
-              lossApproved: decStr(trf.lossQty ?? 0, 6),
+              shipped: decStr(trf.shipped ?? trf.qty, 6),
+              received: decStr(trf.receivedQty ?? trf.received ?? 0, 6),
+              lossApproved: decStr(trf.lossQty ?? trf.lossApproved ?? 0, 6),
             },
           },
         },
@@ -603,15 +637,27 @@ export function createPgOpsRepo(prisma) {
       });
       if (!row) return null;
       const line = row.lines[0];
+      const shippedBig = line ? toBig(line.shipped, 6) : 0n;
+      const receivedBig = line ? toBig(line.received, 6) : 0n;
+      const lossBig = line ? toBig(line.lossApproved, 6) : 0n;
+      const inTransitBig = shippedBig - receivedBig - lossBig;
+      const shippedStr = formatDecimal(shippedBig, 6);
+      const receivedStr = formatDecimal(receivedBig, 6);
+      const lossStr = formatDecimal(lossBig, 6);
       return {
         id: row.id,
         companyId: row.companyId,
         sourceGodown: row.source.code,
         destinationGodown: row.destination.code,
         sku: line?.variant?.sku ?? '',
-        qty: line ? decStr(line.shipped, 6) : '0.000000',
-        receivedQty: line ? decStr(line.received, 6) : '0.000000',
-        lossQty: line ? decStr(line.lossApproved, 6) : '0.000000',
+        qty: shippedStr,
+        shipped: shippedStr,
+        received: receivedStr,
+        receivedQty: receivedStr,
+        damaged: '0.000000',
+        lossApproved: lossStr,
+        lossQty: lossStr,
+        inTransit: formatDecimal(inTransitBig > 0n ? inTransitBig : 0n, 6),
         status: mapTransferStatusFromDb(row.status),
         version: row.version,
       };
@@ -651,9 +697,9 @@ export function createPgOpsRepo(prisma) {
             create: {
               companyId: count.companyId,
               variantId: variant.id,
-              expected: decStr(count.expectedQty ?? 0, 6),
+              expected: decStr(count.expectedQty ?? count.systemSellable ?? 0, 6),
               counted: decStr(count.countedQty ?? 0, 6),
-              reason: count.reason ?? 'cycle_count',
+              reason: count.reason ?? count.note ?? 'cycle_count',
             },
           },
         },
@@ -680,8 +726,10 @@ export function createPgOpsRepo(prisma) {
         godown: row.godown.code,
         sku: line?.variant?.sku ?? '',
         expectedQty: line ? decStr(line.expected, 6) : '0.000000',
+        systemSellable: line ? decStr(line.expected, 6) : '0.000000',
         countedQty: line ? decStr(line.counted, 6) : '0.000000',
         reason: line?.reason ?? 'cycle_count',
+        note: line?.reason ?? 'cycle_count',
         countedBy: row.counter?.user?.authSubject ?? null,
         approvedBy: row.approver?.user?.authSubject ?? null,
         status: mapCountStatusFromDb(row.status),
@@ -819,11 +867,11 @@ export function createPgOpsRepo(prisma) {
             position: idx + 1,
             variantId: variant.id,
             orderedQty: decStr(l.qty, 6),
-            approvedQty: decStr(l.fulfilledQty ?? 0, 6),
+            approvedQty: decStr(l.shippedQty ?? l.fulfilledQty ?? 0, 6),
             cancelledQty: decStr(l.cancelledQty ?? 0, 6),
             unit: l.unit ?? 'MT',
-            rateSnapshot: decStr(l.unitRate, 6),
-            priceRef: 'DEFAULT',
+            rateSnapshot: decStr(l.unitRate ?? l.rateSnapshot ?? 0, 6),
+            priceRef: l.priceVersion ? `v${l.priceVersion}` : 'DEFAULT',
           });
         }
         const created = await client.order.create({
@@ -859,7 +907,7 @@ export function createPgOpsRepo(prisma) {
           await client.orderLine.updateMany({
             where: { companyId: order.companyId, id: l.id, orderId: order.id },
             data: {
-              approvedQty: decStr(l.fulfilledQty ?? 0, 6),
+              approvedQty: decStr(l.shippedQty ?? l.fulfilledQty ?? 0, 6),
               cancelledQty: decStr(l.cancelledQty ?? 0, 6),
             },
           });
@@ -875,7 +923,7 @@ export function createPgOpsRepo(prisma) {
             where: { companyId_id: { companyId: order.companyId, id: r.id } },
             data: {
               allocated: decStr(r.qty, 6),
-              released: r.active ? '0.000000' : decStr(existingRes.allocated, 6),
+              released: (r.active ?? true) ? '0.000000' : decStr(existingRes.allocated, 6),
               version: { increment: 1 },
             },
           });
@@ -894,8 +942,18 @@ export function createPgOpsRepo(prisma) {
 
       for (const d of order.decisions ?? []) {
         const exists = existing.decisions.some((ed) => ed.id === d.id);
-        if (!exists) {
-          const reviewerId = await getRequiredActorMembershipId(client, order.companyId, d.decidedBy);
+        const decidedAtRaw = d.decidedAt ?? d.at;
+        const alreadyRecorded = !d.id && existing.decisions.some(
+          (ed) =>
+            ed.outcome === (d.outcome ?? d.action) &&
+            ed.decidedAt.toISOString() === (decidedAtRaw ? new Date(decidedAtRaw).toISOString() : '')
+        );
+        if (!exists && !alreadyRecorded) {
+          const reviewerId = await getRequiredActorMembershipId(
+            client,
+            order.companyId,
+            d.decidedBy ?? d.actorRef
+          );
           await client.decision.create({
             data: {
               id: d.id ?? randomUUID(),
@@ -903,10 +961,10 @@ export function createPgOpsRepo(prisma) {
               orderId: order.id,
               revision: existing.revision,
               kind: 'CREDIT',
-              outcome: d.outcome,
+              outcome: d.outcome ?? d.action ?? 'RECORDED',
               reviewerId,
               reason: d.reason ?? '',
-              decidedAt: new Date(d.decidedAt ?? Date.now()),
+              decidedAt: new Date(decidedAtRaw ?? Date.now()),
             },
           });
         }

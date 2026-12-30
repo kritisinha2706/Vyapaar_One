@@ -211,12 +211,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ExpansionTile(
-                  key: const Key('demo-mode-expansion'),
-                  initiallyExpanded: !kReleaseMode,
+              if (!kReleaseMode) ...[
+                const SizedBox(height: 16),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    key: const Key('demo-mode-expansion'),
+                    initiallyExpanded: true,
                   tilePadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 4,
@@ -368,6 +369,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                 ),
               ),
+              ],
               const SizedBox(height: 12),
               Text(
                 'API: $baseUrl',

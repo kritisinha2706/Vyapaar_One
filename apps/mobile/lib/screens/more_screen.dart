@@ -55,10 +55,20 @@ class MoreScreen extends ConsumerWidget {
             Card(
               child: Column(
                 children: [
+                  if (session?.role == 'OWNER' || session?.role == 'ADMIN') ...[
+                    ListTile(
+                      leading: const Icon(Icons.group_outlined, color: AppTokens.primary),
+                      title: const Text('Team & Access'),
+                      subtitle: const Text('Manage user roles & godown access'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context.push('/team'),
+                    ),
+                    const Divider(height: 1),
+                  ],
                   ListTile(
                     leading: const Icon(Icons.inventory_2_outlined, color: AppTokens.primary),
                     title: const Text('Inventory'),
-                    subtitle: const Text('Godown balances (physical / reserved / damaged)'),
+                    subtitle: const Text('Stock, damage, POs, transfers & counts'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => context.push('/inventory'),
                   ),
@@ -66,7 +76,7 @@ class MoreScreen extends ConsumerWidget {
                   ListTile(
                     leading: const Icon(Icons.assignment_outlined, color: AppTokens.primary),
                     title: const Text('Orders'),
-                    subtitle: const Text('Sales orders and statuses'),
+                    subtitle: const Text('Create, submit, approve & price orders'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => context.push('/orders'),
                   ),
@@ -74,7 +84,7 @@ class MoreScreen extends ConsumerWidget {
                   ListTile(
                     leading: const Icon(Icons.account_balance_outlined, color: AppTokens.primary),
                     title: const Text('Accounting'),
-                    subtitle: const Text('Invoices, payments & posting jobs'),
+                    subtitle: const Text('Invoices, payments, posting & dispatches'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => context.push('/accounting'),
                   ),
@@ -89,16 +99,16 @@ class MoreScreen extends ConsumerWidget {
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.local_shipping_outlined, color: AppTokens.primary),
-                    title: const Text('Yard dispatch (M03)'),
-                    subtitle: const Text('Demo weighbridge form & draft check'),
+                    title: const Text('Yard dispatch'),
+                    subtitle: const Text('Weighbridge dispatch & allocation'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => context.push('/yard'),
                   ),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.shopping_cart_outlined, color: AppTokens.primary),
-                    title: const Text('Dealer checkout (M04)'),
-                    subtitle: const Text('Demo catalogue & reprice gate'),
+                    title: const Text('Dealer checkout'),
+                    subtitle: const Text('Catalogue & order placement'),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => context.push('/dealer'),
                   ),

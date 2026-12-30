@@ -6,6 +6,7 @@ import { createPgPilotRepo } from './repositories/pilotRepo.js';
 import { createPgOpsRepo } from './repositories/opsRepo.js';
 import { createPgFinanceRepo } from './repositories/financeRepo.js';
 import { createPgDealerStore } from './repositories/pgDealerStore.js';
+import { createPgMembershipRepo } from './repositories/membershipRepo.js';
 import { createApp } from './app.js';
 import { createNeonTokenVerifier } from './middleware/neonTokenVerifier.js';
 
@@ -20,6 +21,7 @@ const pilotRepo = createPgPilotRepo(pool);
 const opsRepo = createPgOpsRepo(prisma);
 const financeRepo = createPgFinanceRepo(prisma);
 const dealerStore = createPgDealerStore(prisma);
+const membershipRepo = createPgMembershipRepo(prisma);
 
 const tokenVerifier =
   config.authMode === 'verified' && config.neonAuthJwksUrl
@@ -36,6 +38,7 @@ const app = createApp({
   opsRepo,
   financeRepo,
   dealerStore,
+  membershipRepo,
   checkReady: () => checkDatabaseReady(pool),
   tokenVerifier
 });

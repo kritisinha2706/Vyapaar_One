@@ -306,7 +306,14 @@ void main() {
     // Go back via logout on More tab, then sign in as disabled user.
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('logout-button')));
+    final logoutBtn = find.byKey(const Key('logout-button'));
+    await tester.scrollUntilVisible(
+      logoutBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(logoutBtn);
     await tester.pumpAndSettle();
 
     final disabledItem = find.text('fixture-disabled');
@@ -421,7 +428,14 @@ void main() {
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('logout-button')));
+    final logoutBtn = find.byKey(const Key('logout-button'));
+    await tester.scrollUntilVisible(
+      logoutBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(logoutBtn);
     await tester.pumpAndSettle();
 
     expect(find.text('Identity'), findsOneWidget);

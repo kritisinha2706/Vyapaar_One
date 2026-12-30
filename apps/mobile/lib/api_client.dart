@@ -415,6 +415,33 @@ abstract interface class VyapaarApiClient implements PilotApiClient {
     required String orderId,
     String? idempotencyKey,
   });
+
+  // --- Memberships ---
+  Future<Map<String, dynamic>> listMemberships({
+    required String token,
+    required String company,
+    String? role,
+    bool? active,
+  });
+
+  Future<Map<String, dynamic>> grantMembership({
+    required String token,
+    required String company,
+    required Map<String, dynamic> body,
+  });
+
+  Future<Map<String, dynamic>> updateMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+    required Map<String, dynamic> body,
+  });
+
+  Future<Map<String, dynamic>> revokeMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+  });
 }
 
 class DioPilotApiClient implements VyapaarApiClient {
@@ -519,6 +546,28 @@ class DioPilotApiClient implements VyapaarApiClient {
   }) async {
     try {
       final response = await _dio.post<dynamic>(
+        path,
+        queryParameters: queryParameters,
+        data: data,
+        options: Options(
+          headers: _mutatingHeaders(token, idempotencyKey: idempotencyKey),
+        ),
+      );
+      return _parseJsonObject(response.data);
+    } on DioException catch (err) {
+      throw _mapDioError(err);
+    }
+  }
+
+  Future<Map<String, dynamic>> _patchJson(
+    String path, {
+    required String token,
+    required Map<String, dynamic> queryParameters,
+    Map<String, dynamic> data = const {},
+    String? idempotencyKey,
+  }) async {
+    try {
+      final response = await _dio.patch<dynamic>(
         path,
         queryParameters: queryParameters,
         data: data,
@@ -1557,6 +1606,65 @@ class DioPilotApiClient implements VyapaarApiClient {
       queryParameters: _companyQuery(company),
       data: {'orderId': orderId},
       idempotencyKey: idempotencyKey,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> listMemberships({
+    required String token,
+    required String company,
+    String? role,
+    bool? active,
+  }) {
+    return _getJson(
+      '/v1/memberships',
+      token: token,
+      queryParameters: _companyQuery(company, {
+        if (role != null && role.isNotEmpty) 'role': role,
+        if (active != null) 'active': active.toString(),
+      }),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> grantMembership({
+    required String token,
+    required String company,
+    required Map<String, dynamic> body,
+  }) {
+    return _postJson(
+      '/v1/memberships',
+      token: token,
+      queryParameters: _companyQuery(company),
+      data: body,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+    required Map<String, dynamic> body,
+  }) {
+    return _patchJson(
+      '/v1/memberships/${Uri.encodeComponent(membershipId)}',
+      token: token,
+      queryParameters: _companyQuery(company),
+      data: body,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> revokeMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+  }) {
+    return _deleteJson(
+      '/v1/memberships/${Uri.encodeComponent(membershipId)}',
+      token: token,
+      queryParameters: _companyQuery(company),
     );
   }
 

@@ -8,6 +8,7 @@ import { createPilotRouter } from './routes/pilot.js';
 import { createOpsRouter } from './routes/ops.js';
 import { createFinanceRouter } from './routes/finance.js';
 import { createDealerRouter } from './routes/dealer.js';
+import { createMembershipsRouter } from './routes/memberships.js';
 import { createPilotService } from './services/pilotService.js';
 import { createInventoryService } from './services/inventoryService.js';
 import { createOrdersService } from './services/ordersService.js';
@@ -21,6 +22,7 @@ export function createApp({
   opsRepo,
   financeRepo,
   dealerStore,
+  membershipRepo,
   postingWriter = null,
   checkReady = async () => false,
   tokenVerifier,
@@ -60,7 +62,7 @@ export function createApp({
     if (allowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id, Idempotency-Key');
       if (req.method === 'OPTIONS') {
         res.status(204).end();
@@ -105,6 +107,10 @@ export function createApp({
 
   if (dealerStore && opsRepo) {
     app.use('/v1/dealer', authMiddleware, createDealerRouter({ identityRepo, opsRepo, dealerStore, clock }));
+  }
+
+  if (membershipRepo) {
+    app.use('/v1', authMiddleware, createMembershipsRouter({ identityRepo, membershipRepo }));
   }
 
   app.use((_req, _res, next) => {

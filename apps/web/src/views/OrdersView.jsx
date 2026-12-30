@@ -119,13 +119,12 @@ export function OrdersView({ actor, token, company }) {
     e.preventDefault();
     setFeedback(null);
     createMutation.mutate({
-      party: form.party.trim(),
+      partyCode: form.party.trim(),
+      godown: form.godown.trim(),
       lines: [
         {
-          godown: form.godown.trim(),
           sku: form.sku.trim(),
           qty: String(form.qty).trim(),
-          unit: form.unit.trim() || 'MT',
         },
       ],
     });

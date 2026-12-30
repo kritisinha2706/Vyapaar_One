@@ -71,7 +71,8 @@ export function createInventoryService({ opsRepo, clock = () => new Date() }) {
 
   return {
     async listBalances({ companyId, godown, sku }) {
-      const items = await opsRepo.listBalances({ companyId, godown, sku }).map(decorateBalance);
+      const balances = await opsRepo.listBalances({ companyId, godown, sku });
+      const items = balances.map(decorateBalance);
       return { items };
     },
 

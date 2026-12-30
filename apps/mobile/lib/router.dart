@@ -16,6 +16,7 @@ import 'screens/shell_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/stock_screen.dart';
 import 'screens/sync_screen.dart';
+import 'screens/team_screen.dart';
 import 'screens/yard_screen.dart';
 import 'state.dart';
 import 'widgets.dart';
@@ -46,7 +47,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (location == '/login' || location == '/signup' || location == '/denied') {
-        return '/home';
+        return homeRouteForRole(session.role);
       }
 
       return null;
@@ -107,6 +108,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/sync',
             builder: (context, state) => const SyncScreen(),
+          ),
+          GoRoute(
+            path: '/team',
+            builder: (context, state) => const TeamScreen(),
           ),
           GoRoute(
             path: '/yard',

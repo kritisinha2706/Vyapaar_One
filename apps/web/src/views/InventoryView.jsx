@@ -112,9 +112,8 @@ export function InventoryView({ actor, token, company }) {
     openingMutation.mutate({
       godown: opening.godown.trim(),
       sku: opening.sku.trim(),
-      qty: String(opening.qty).trim(),
-      unit: opening.unit.trim() || 'MT',
-      note: opening.note.trim() || undefined,
+      sellable: String(opening.qty).trim(),
+      damaged: '0',
     });
   }
 
@@ -123,15 +122,9 @@ export function InventoryView({ actor, token, company }) {
     setFeedback(null);
     poMutation.mutate({
       supplier: po.supplier.trim(),
-      party: po.supplier.trim(),
-      lines: [
-        {
-          godown: po.godown.trim(),
-          sku: po.sku.trim(),
-          qty: String(po.qty).trim(),
-          unit: po.unit.trim() || 'MT',
-        },
-      ],
+      godown: po.godown.trim(),
+      sku: po.sku.trim(),
+      orderedQty: String(po.qty).trim(),
     });
   }
 

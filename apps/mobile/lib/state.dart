@@ -54,7 +54,32 @@ const List<FixtureIdentity> fixtureIdentities = [
   ),
 ];
 
-const Set<String> allowedMobileRoles = {'OWNER', 'ACCOUNTANT'};
+const Set<String> allowedMobileRoles = {
+  'OWNER',
+  'ADMIN',
+  'ACCOUNTANT',
+  'YARD',
+  'SALES',
+  'DEALER',
+};
+
+String homeRouteForRole(String role) {
+  switch (role) {
+    case 'OWNER':
+    case 'ACCOUNTANT':
+      return '/home';
+    case 'ADMIN':
+      return '/team';
+    case 'YARD':
+      return '/inventory';
+    case 'SALES':
+      return '/orders';
+    case 'DEALER':
+      return '/dealer';
+    default:
+      return '/denied';
+  }
+}
 
 class SessionState {
   const SessionState({
@@ -217,6 +242,8 @@ class SessionNotifier extends Notifier<SessionState?> {
     ref.invalidate(invoicesProvider);
     ref.invalidate(paymentsProvider);
     ref.invalidate(postingJobsProvider);
+    ref.invalidate(dispatchesProvider);
+    ref.invalidate(membershipsProvider);
   }
 }
 
@@ -250,10 +277,28 @@ Future<String> _resolveRoleFromBackend({
   } on DioException catch (err) {
     final status = err.response?.statusCode;
     if (status == 403) return 'NONE';
+    if (status == 401) {
+      throw const NeonAuthException(
+        message: 'Session could not be verified by the API. Please sign in again.',
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+      );
+    }
     if (status == 404) return 'OWNER';
-    return 'NONE';
+    throw NeonAuthException(
+      message: status != null
+          ? 'Server error while checking role (HTTP $status).'
+          : 'Could not reach the API server ($baseUrl). Check your connection.',
+      statusCode: status,
+      code: status != null ? 'SERVER_ERROR' : 'NETWORK_ERROR',
+    );
+  } on NeonAuthException {
+    rethrow;
   } catch (_) {
-    return 'NONE';
+    throw const NeonAuthException(
+      message: 'Unexpected error while checking account access.',
+      code: 'UNKNOWN_ERROR',
+    );
   }
 }
 
@@ -341,6 +386,22 @@ final paymentsProvider = FutureProvider.autoDispose
 final postingJobsProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, ScopeKey>((ref, key) {
   return _requireVyapaarClient(ref).listPostingJobs(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final dispatchesProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listDispatches(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final membershipsProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listMemberships(
     token: key.token,
     company: key.company,
   );
