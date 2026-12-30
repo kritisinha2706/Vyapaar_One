@@ -42,6 +42,7 @@ function createTestIdentityRepo() {
   const memberships = new Map([
     [`${COMPANY_A.code}:owner-a`, { role: 'OWNER', active: true }],
     [`${COMPANY_A.code}:sales-1`, { role: 'SALES', active: true }],
+    [`${COMPANY_A.code}:dealer-member`, { role: 'DEALER', active: true }],
     [`${COMPANY_B.code}:other-owner`, { role: 'OWNER', active: true }],
   ]);
 
@@ -81,6 +82,7 @@ async function startTestServer() {
     ['sales-1', { subject: 'sales-1', isImporter: false }],
     ['dealer-a', { subject: 'dealer-a', isImporter: false }],
     ['dealer-b', { subject: 'dealer-b', isImporter: false }],
+    ['dealer-member', { subject: 'dealer-member', isImporter: false }],
     ['other-owner', { subject: 'other-owner', isImporter: false }],
     ['fixture-importer', { subject: 'fixture-importer', isImporter: true }],
   ]);
@@ -356,4 +358,17 @@ test('Cross-company access, party spoofing, and fixture-importer are denied with
     body: { subject: 'sales-1', partyCode: 'D01' },
   });
   assert.equal(dealerAssign.status, 403);
+});
+
+test('Active DEALER membership requires an active dealer binding', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+
+  const withoutBinding = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-member' });
+  assert.equal(withoutBinding.status, 403);
+
+  srv.dealerStore.bindDealer({ companyId: COMPANY_A.id, subject: 'dealer-member', partyCode: 'D01' });
+
+  const withBinding = await srv.req('GET', '/v1/dealer/catalogue?company=SS-DEMO', { token: 'dealer-member' });
+  assert.equal(withBinding.status, 200);
 });

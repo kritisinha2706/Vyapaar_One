@@ -181,7 +181,9 @@ async function resolveActor(req, identityRepo, dealerStore, companyCode) {
     if (ADMIN_ROLES.has(role) || role === 'SALES') {
       return { companyCtx, companyId, subject, role, partyCode: null };
     }
-    throw new AppError(403, 'FORBIDDEN', 'Role is not permitted for dealer endpoints.');
+    if (role !== 'DEALER') {
+      throw new AppError(403, 'FORBIDDEN', 'Role is not permitted for dealer endpoints.');
+    }
   }
 
   const binding = await dealerStore.getDealerBinding(companyId, subject);
