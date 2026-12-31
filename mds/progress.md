@@ -88,3 +88,20 @@ No product ticket is complete merely because a specification or test case exists
 - **Skipped checks and exact reason:** Live browser E2E, Android emulator run, and PostgreSQL integration test were skipped (no `.env` PG credentials and no live API server started during this batch). `S06` (real Tally reader) remains blocked on office discovery and an isolated backup company.
 - **Decision or discrepancy discovered:** Fixed a spread-order bug in `createMemoryPilotRepo.recordRejectedBatch` where `issue.batchId: null` overwrote the assigned `batchId`.
 - **Next action and dependencies:** Now **5 of 12 tickets (`S01`–`S05`)** are implemented locally on synthetic data. Remaining tickets (`S06`–`S12`) require office discovery / Tally backup company, local PostgreSQL `.env` credentials, and owner-confirmed commercial policies in [Memory.md](Memory.md).
+
+### Session 2026-12-30 · Issue #10 (Hide fixture authentication controls in production mobile builds)
+
+- **Date and ticket:** 2026-12-30, GitHub Issue `#10` (branch `feature/tushar-issue-10-fixture-auth`).
+- **Files changed:** `apps/mobile/lib/state.dart`, `apps/mobile/lib/screens/login_screen.dart`, `apps/mobile/test/owner_mobile_test.dart`, `apps/mobile/README.md`, `mds/progress.md`.
+- **Changes made:**
+  - Added compile-time `--dart-define=AUTH_MODE=fixture` gating via `resolveFixtureAuthEnabled`, `isFixtureAuthEnabled`, and `fixtureAuthEnabledProvider` in `apps/mobile/lib/state.dart` (defaults to verified auth; fails closed in `kReleaseMode`/`kProfileMode` and for missing/unsupported values).
+  - Added session-level guard in `SessionNotifier.signIn` (`_canUseFixtureAuth`) so disabled or release/profile builds cannot establish or overwrite a session via fixture sign-in.
+  - Replaced `initiallyExpanded: !kReleaseMode` with conditional rendering in `apps/mobile/lib/screens/login_screen.dart` so all fixture UI controls (`demo-mode-expansion`, identity/company selectors, `demo-signin-button`) are omitted unless explicitly enabled in debug/dev mode.
+  - Updated `apps/mobile/test/owner_mobile_test.dart` with Issue #10 unit/widget tests and minimal `scrollUntilVisible` adjustments for two pre-existing `MoreScreen` `logout-button` viewport failures; documented default vs `--dart-define=AUTH_MODE=fixture` startup in `apps/mobile/README.md`.
+- **Commands run and actual results:**
+  - `flutter test --no-pub test/owner_mobile_test.dart`: **14/14 passed**.
+  - `flutter analyze --no-pub`: **0 errors, 0 warnings, 32 info lints** (baseline unchanged).
+  - `flutter test --no-pub`: **34/34 passed**.
+  - `flutter build apk --release --no-pub --dart-define=AUTH_MODE=fixture --dart-define=API_BASE_URL=http://10.0.2.2:3000`: **Passed** (`50.4 MB` APK built in `435.7s`) using the local AGP `9.1.1` configuration (`apps/mobile/android/settings.gradle.kts`, kept separate from Issue `#10` auth changes pending maintainer approval), Android NDK `28.2.13676358`, and Android SDK Platform `36` revision `2`.
+  - Manual release UI verification on `emulator-5554`: Confirmed email, password, verified sign-in, and account creation controls are visible; demo mode, fixture identities, fixture company selection, and demo sign-in controls are absent even with `--dart-define=AUTH_MODE=fixture`. No real credentials or live business data were used.
+- **Skipped checks and remaining risks:** Live TallyPrime import and posting remain disabled. Local `AGP 9.1.1` update in `apps/mobile/android/settings.gradle.kts` is kept separate from Issue `#10` auth changes pending maintainer approval.

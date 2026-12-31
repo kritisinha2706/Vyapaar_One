@@ -9,13 +9,28 @@ Flutter implementation of ticket **S04 · Owner mobile experience** (`M01` Owner
 
 ## Run on Android Emulator
 
-The default `API_BASE_URL` is `http://10.0.2.2:3000`, which points from the Android emulator to your host machine's `localhost:3000`.
+### Default (Verified Authentication)
+
+By default, the app starts with **verified authentication** only (fixture login controls are hidden):
 
 ```powershell
 cd apps/mobile
 flutter pub get
 flutter run
 ```
+
+The default `API_BASE_URL` is `http://10.0.2.2:3000`, which points from the Android emulator to your host machine's `localhost:3000`.
+
+### Development Demo Mode (Local Synthetic Fixtures)
+
+To enable the local fixture login controls in debug/development builds, pass `--dart-define=AUTH_MODE=fixture`:
+
+```powershell
+cd apps/mobile
+flutter run --dart-define=AUTH_MODE=fixture
+```
+
+> **Release & Profile Builds:** Fixture authentication is **never enabled** in production release (`--release`) or profile (`--profile`) builds, even if `AUTH_MODE=fixture` is supplied. Missing or unsupported `AUTH_MODE` values also fail closed to verified authentication.
 
 To target a different API host (physical device on LAN, desktop, or custom port):
 
@@ -33,13 +48,15 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.50:3000
 
 ```powershell
 cd apps/mobile
-flutter analyze
-flutter test
+flutter analyze --no-pub
+flutter test --no-pub
 ```
 
-## Fixture Identities
+All automated tests run against synthetic fixture data and fake/stub clients; keep live TallyPrime import and posting disabled during development and testing.
 
-The local sign-in screen supports:
+## Fixture Identities (Dev-Only `AUTH_MODE=fixture`)
+
+When launched in debug/development mode with `--dart-define=AUTH_MODE=fixture`, the local sign-in screen supports synthetic identities:
 
 - `fixture-owner` (`OWNER`, `SS-DEMO`)
 - `fixture-accountant` (`ACCOUNTANT`, `SS-DEMO`)

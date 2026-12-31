@@ -6,6 +6,7 @@ import 'package:vyapaar_mobile/api_client.dart';
 import 'package:vyapaar_mobile/format.dart';
 import 'package:vyapaar_mobile/main.dart';
 import 'package:vyapaar_mobile/models.dart';
+import 'package:vyapaar_mobile/neon_auth_client.dart';
 import 'package:vyapaar_mobile/screens/dealer_screen.dart';
 import 'package:vyapaar_mobile/state.dart';
 
@@ -205,13 +206,15 @@ class FakePilotApiClient implements PilotApiClient {
 
 Future<void> _pumpApp(
   WidgetTester tester,
-  PilotApiClient fakeClient,
-) async {
+  PilotApiClient fakeClient, {
+  bool fixtureAuthEnabled = true,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         pilotApiClientProvider.overrideWithValue(fakeClient),
         apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+        fixtureAuthEnabledProvider.overrideWithValue(fixtureAuthEnabled),
       ],
       child: const VyapaarMobileApp(),
     ),
@@ -306,7 +309,14 @@ void main() {
     // Go back via logout on More tab, then sign in as disabled user.
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('logout-button')));
+    final logoutButton = find.byKey(const Key('logout-button'));
+    await tester.scrollUntilVisible(
+      logoutButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
     final disabledItem = find.text('fixture-disabled');
@@ -421,7 +431,14 @@ void main() {
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('logout-button')));
+    final logoutButton = find.byKey(const Key('logout-button'));
+    await tester.scrollUntilVisible(
+      logoutButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Identity'), findsOneWidget);
@@ -463,4 +480,185 @@ void main() {
     await tester.pumpAndSettle();
     expect(dashboardCalls, ['SS-DEMO', 'OTHER-CO', 'SS-DEMO']);
   });
+
+  group('Issue #10 fixture authentication gating', () {
+    test('resolveFixtureAuthEnabled fails closed outside explicit dev mode', () {
+      // Default configuration (no AUTH_MODE) -> verified auth.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: '',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+
+      // Explicit development fixture configuration -> enabled.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isTrue,
+      );
+
+      // Simulated release-mode configuration rejects fixture mode even when requested.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: true,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+
+      // Simulated profile-mode configuration rejects fixture mode even when requested.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: false,
+          isProfileMode: true,
+        ),
+        isFalse,
+      );
+
+      // Unsupported or unknown AUTH_MODE values fail closed to verified auth.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'demo',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'verified',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets(
+      'default verified configuration hides fixture controls and keeps verified login visible',
+      (tester) async {
+        // No fixtureAuthEnabledProvider override: defaults to verified auth.
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pilotApiClientProvider.overrideWithValue(FakePilotApiClient()),
+              apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+            ],
+            child: const VyapaarMobileApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('login-email-field')), findsOneWidget);
+        expect(find.byKey(const Key('login-password-field')), findsOneWidget);
+        expect(find.byKey(const Key('login-submit-button')), findsOneWidget);
+        expect(find.byKey(const Key('go-to-signup-button')), findsOneWidget);
+
+        expect(find.byKey(const Key('demo-mode-expansion')), findsNothing);
+        expect(find.byKey(const Key('demo-signin-button')), findsNothing);
+        expect(find.text('Demo mode (local fixtures)'), findsNothing);
+        expect(find.text('fixture-owner'), findsNothing);
+        expect(find.text('SS-DEMO'), findsNothing);
+      },
+    );
+
+    testWidgets('explicit development fixture mode shows fixture controls', (
+      tester,
+    ) async {
+      await _pumpApp(tester, FakePilotApiClient(), fixtureAuthEnabled: true);
+
+      expect(find.byKey(const Key('demo-mode-expansion')), findsOneWidget);
+      expect(find.byKey(const Key('demo-signin-button')), findsOneWidget);
+      expect(find.text('Demo mode (local fixtures)'), findsOneWidget);
+      expect(find.text('fixture-owner'), findsOneWidget);
+    });
+
+    test(
+      'disabled fixture signIn cannot establish a session or overwrite verified auth',
+      () async {
+        final fakeNeon = _FakeNeonAuthClient();
+        final container = ProviderContainer(
+          overrides: [
+            fixtureAuthEnabledProvider.overrideWithValue(false),
+            neonAuthClientProvider.overrideWithValue(fakeNeon),
+            apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(sessionProvider.notifier);
+
+        // Attempt fixture sign-in while disabled -> rejected, session stays null.
+        final allowed = notifier.signIn(
+          identity: fixtureIdentities.first,
+          company: 'SS-DEMO',
+        );
+        expect(allowed, isFalse);
+        expect(container.read(sessionProvider), isNull);
+
+        // Establish a verified Neon Auth session.
+        await notifier.signInWithEmail(
+          email: 'owner@example.com',
+          password: 'synthetic-password',
+        );
+        final verifiedSession = container.read(sessionProvider);
+        expect(verifiedSession, isNotNull);
+        expect(verifiedSession!.isNeonAuth, isTrue);
+        expect(verifiedSession.token, 'verified-jwt-token');
+
+        // Attempt fixture sign-in again -> rejected, existing session preserved.
+        final overwritten = notifier.signIn(
+          identity: fixtureIdentities.first,
+          company: 'OTHER-CO',
+        );
+        expect(overwritten, isFalse);
+        final currentSession = container.read(sessionProvider);
+        expect(currentSession, same(verifiedSession));
+        expect(currentSession!.token, 'verified-jwt-token');
+        expect(currentSession.isNeonAuth, isTrue);
+      },
+    );
+  });
+}
+
+class _FakeNeonAuthClient implements NeonAuthClient {
+  @override
+  Future<NeonAuthSession> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    return NeonAuthSession(
+      user: NeonAuthUser(
+        id: 'user-1',
+        email: email,
+        name: 'Verified Owner',
+        emailVerified: true,
+      ),
+      token: 'verified-jwt-token',
+      cookie: 'session=synthetic',
+    );
+  }
+
+  @override
+  Future<NeonAuthSession> signUpWithEmail({
+    required String name,
+    required String email,
+    required String password,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<String> fetchJwt({String? cookie}) async => 'verified-jwt-token';
+
+  @override
+  Future<void> signOut({String? cookie}) async {}
 }
