@@ -9,6 +9,7 @@ import { createOpsRouter } from './routes/ops.js';
 import { createFinanceRouter } from './routes/finance.js';
 import { createDealerRouter } from './routes/dealer.js';
 import { createMembershipsRouter } from './routes/memberships.js';
+import { createAuthProxyRouter } from './routes/authProxy.js';
 import { createPilotService } from './services/pilotService.js';
 import { createInventoryService } from './services/inventoryService.js';
 import { createOrdersService } from './services/ordersService.js';
@@ -124,6 +125,11 @@ export function createApp({
     staleAfterSeconds: config.staleAfterSeconds,
     clock
   });
+
+  // Unauthenticated proxy for allowlisted Neon Auth endpoints (still covered by /v1 rate limit).
+  if (config.neonAuthBaseUrl || config.authMode === 'verified') {
+    app.use('/v1/auth', createAuthProxyRouter({ config }));
+  }
 
   const authMiddleware = createAuthMiddleware({
     authMode: config.authMode,

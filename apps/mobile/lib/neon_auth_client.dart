@@ -5,10 +5,12 @@ import 'package:dio/dio.dart';
 const String _configuredNeonAuthUrl = String.fromEnvironment('NEON_AUTH_URL');
 
 /// Base URL for Neon Managed Better Auth REST endpoints.
+/// Defaults to the API proxy (`vyapaar-one.onrender.com/v1/auth`) so mobile
+/// networks with flaky direct IPv4-only AWS DNS resolve reliably via Cloudflare.
 /// Uses `NEON_AUTH_URL` dart-define when non-empty.
 const String neonAuthBaseUrl = _configuredNeonAuthUrl != ''
     ? _configuredNeonAuthUrl
-    : 'https://ep-late-pine-bizc8z5h.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+    : 'https://vyapaar-one.onrender.com/v1/auth';
 
 const String _defaultTrustedOrigin = 'https://vyapaar-one.vercel.app';
 
@@ -122,8 +124,9 @@ class DioNeonAuthClient implements NeonAuthClient {
             Dio(
               BaseOptions(
                 baseUrl: _normalizeBaseUrl(baseUrl),
-                connectTimeout: const Duration(seconds: 10),
-                receiveTimeout: const Duration(seconds: 10),
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(seconds: 20),
+                sendTimeout: const Duration(seconds: 20),
               ),
             );
 
@@ -268,11 +271,22 @@ class DioNeonAuthClient implements NeonAuthClient {
 
     if (err.type == DioExceptionType.connectionTimeout ||
         err.type == DioExceptionType.receiveTimeout ||
-        err.type == DioExceptionType.sendTimeout ||
-        err.type == DioExceptionType.connectionError) {
+        err.type == DioExceptionType.sendTimeout) {
       return const NeonAuthException(
-        message: 'Unable to reach the authentication server.',
+        message: 'Authentication server timed out. Please retry on a stable connection.',
         code: 'NETWORK_ERROR',
+      );
+    }
+    if (err.type == DioExceptionType.connectionError) {
+      return const NeonAuthException(
+        message: 'Unable to reach the authentication server. Check internet/DNS or switch networks and retry.',
+        code: 'NETWORK_ERROR',
+      );
+    }
+    if (err.type == DioExceptionType.badCertificate) {
+      return const NeonAuthException(
+        message: 'Secure connection (SSL) to the authentication server failed.',
+        code: 'TLS_ERROR',
       );
     }
 
@@ -297,15 +311,35 @@ class DioNeonAuthClient implements NeonAuthClient {
     );
   }
 
+  Future<Response<dynamic>> _retryTransient(
+    Future<Response<dynamic>> Function() send, {
+    bool retryReceiveTimeout = false,
+  }) async {
+    try {
+      return await send();
+    } on DioException catch (err) {
+      final isTransient = err.type == DioExceptionType.connectionError ||
+          err.type == DioExceptionType.connectionTimeout ||
+          (retryReceiveTimeout &&
+              (err.type == DioExceptionType.receiveTimeout ||
+                  err.type == DioExceptionType.sendTimeout));
+      if (!isTransient) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return send();
+    }
+  }
+
   Future<NeonAuthSession> _authenticate({
     required String path,
     required Map<String, dynamic> payload,
   }) async {
     try {
-      final response = await _dio.post<dynamic>(
-        path,
-        data: payload,
-        options: Options(headers: _baseHeaders()),
+      final response = await _retryTransient(
+        () => _dio.post<dynamic>(
+          path,
+          data: payload,
+          options: Options(headers: _baseHeaders()),
+        ),
       );
       final data = _parseJsonObject(response.data);
       final user = _parseUser(data);
@@ -361,9 +395,12 @@ class DioNeonAuthClient implements NeonAuthClient {
   @override
   Future<String> fetchJwt({String? cookie}) async {
     try {
-      final response = await _dio.get<dynamic>(
-        '/token',
-        options: Options(headers: _baseHeaders(cookie: cookie)),
+      final response = await _retryTransient(
+        () => _dio.get<dynamic>(
+          '/token',
+          options: Options(headers: _baseHeaders(cookie: cookie)),
+        ),
+        retryReceiveTimeout: true,
       );
       final data = _parseJsonObject(response.data);
       final token = data['token'];
