@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthMiddleware } from '../src/middleware/auth.js';
 import { AppError, errorHandler } from '../src/middleware/errorHandler.js';
+import { redactForLog } from '../src/middleware/logRedactor.js';
 
 function makeReq(authHeader, requestId = 'req-test-1') {
   return {
@@ -151,5 +152,37 @@ describe('errorHandler middleware', () => {
     assert.ok(!logged.message.includes('s3cr3t'));
     assert.ok(!logged.message.includes('topsecret.token'));
     assert.ok(logged.message.includes('[REDACTED]'));
+  });
+
+  it('maps Prisma P2002/P2023/P2003 codes to 409/400/400', () => {
+    const cases = [
+      ['P2002', 409, 'CONFLICT'],
+      ['P2023', 400, 'INVALID_INPUT'],
+      ['P2003', 400, 'INVALID_INPUT'],
+    ];
+    for (const [code, status, errCode] of cases) {
+      const req = makeReq(undefined, `req-${code}`);
+      const res = makeRes();
+      errorHandler(Object.assign(new Error('db'), { code }), req, res, () => {});
+      assert.equal(res.statusCode, status);
+      assert.equal(res.body.code, errCode);
+    }
+  });
+
+  it('redacts token and api key fields in logRedactor', () => {
+    const out = redactForLog({
+      apikey: 'k1',
+      api_key: 'k2',
+      access_token: 't1',
+      refresh_token: 't2',
+      id_token: 't3',
+      ok: 'keep',
+    });
+    assert.equal(out.apikey, '[REDACTED]');
+    assert.equal(out.api_key, '[REDACTED]');
+    assert.equal(out.access_token, '[REDACTED]');
+    assert.equal(out.refresh_token, '[REDACTED]');
+    assert.equal(out.id_token, '[REDACTED]');
+    assert.equal(out.ok, 'keep');
   });
 });

@@ -79,6 +79,13 @@ test('canonicalJson and computeBatchDigest are deterministic across key order an
   const modified = structuredClone(fixtureBatch);
   modified.stock[0].quantity = '1001';
   assert.notEqual(computeBatchDigest(fixtureBatch), computeBatchDigest(modified));
+
+  assert.equal(canonicalJson({ a: 1, b: undefined }), '{"a":1}');
+  assert.equal(canonicalJson([1, undefined, 2]), '[1,null,2]');
+  assert.equal(
+    canonicalJson({ at: new Date('2026-12-23T05:00:00.000Z') }),
+    '{"at":"2026-12-23T05:00:00.000Z"}',
+  );
 });
 
 test('isSnapshotStale respects threshold boundary', () => {

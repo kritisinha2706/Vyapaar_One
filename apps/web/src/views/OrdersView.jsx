@@ -14,7 +14,13 @@ function statusBadgeTone(status) {
   const s = String(status || '').toLowerCase();
   if (s === 'approved' || s === 'fulfilled' || s === 'dispatched') return 'success';
   if (s === 'cancelled' || s === 'rejected' || s === 'credit_blocked') return 'error';
-  if (s === 'submitted' || s === 'pending' || s === 'pending_approval' || s === 'partial') {
+  if (
+    s === 'submitted' ||
+    s === 'pending' ||
+    s === 'pending_approval' ||
+    s === 'partial' ||
+    s === 'partially_cancelled'
+  ) {
     return 'warning';
   }
   return 'primary';
@@ -65,12 +71,12 @@ export function OrdersView({ actor, token, company }) {
 
   const createMutation = useMutation({
     mutationFn: (payload) => createOrder({ token, company, payload }),
-    onSuccess: (data) => {
-      const label = data?.number || data?.order?.number || data?.id || 'draft';
+    onSuccess: (data, vars) => {
+      const label = data?.order?.id || data?.number || data?.order?.number || data?.id || 'draft';
       setFeedback({
         tone: 'success',
         title: 'Order created',
-        message: `Order ${label} saved for ${form.party.trim()}.`,
+        message: `Order ${label} saved for ${vars.partyCode}.`,
       });
       setForm({ party: '', godown: '', sku: '', qty: '', unit: form.unit });
       queryClient.invalidateQueries({ queryKey: [actor, company, 'ops-orders'] });
@@ -119,13 +125,12 @@ export function OrdersView({ actor, token, company }) {
     e.preventDefault();
     setFeedback(null);
     createMutation.mutate({
-      party: form.party.trim(),
+      partyCode: form.party.trim(),
+      godown: form.godown.trim(),
       lines: [
         {
-          godown: form.godown.trim(),
           sku: form.sku.trim(),
           qty: String(form.qty).trim(),
-          unit: form.unit.trim() || 'MT',
         },
       ],
     });
@@ -288,15 +293,14 @@ export function OrdersView({ actor, token, company }) {
                 const version = order.version ?? order.expectedVersion ?? 1;
                 const status = order.status ?? 'draft';
                 const statusKey = String(status).toLowerCase();
-                const isClosed =
-                  statusKey === 'cancelled' || statusKey === 'fulfilled' || statusKey === 'closed';
                 const canSubmit = statusKey === 'draft';
                 const canApprove =
                   statusKey === 'submitted' ||
                   statusKey === 'pending' ||
                   statusKey === 'pending_approval' ||
                   statusKey === 'credit_blocked';
-                const canCancel = !isClosed;
+                const canCancel =
+                  statusKey === 'approved' || statusKey === 'partially_cancelled';
 
                 return (
                   <tr key={id}>
@@ -304,7 +308,7 @@ export function OrdersView({ actor, token, company }) {
                     <td>{order.party ?? order.partyCode ?? '—'}</td>
                     <td>{summarizeItems(order)}</td>
                     <td className="num-col tabular">
-                      <strong>{formatINR(order.total ?? order.totalInr ?? order.amount)}</strong>
+                      <strong>{formatINR(order.totalAmount ?? order.total ?? order.totalInr ?? order.amount)}</strong>
                     </td>
                     <td>
                       <span className={`badge badge-${statusBadgeTone(status)}`}>

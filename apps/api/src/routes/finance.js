@@ -45,14 +45,36 @@ async function requireMembership(req, identityRepo, companyCode, allowedRoles) {
     throw new AppError(403, 'FORBIDDEN', 'Role is not permitted for this operation.');
   }
 
+  const allLocations = resolved.membership.allLocations !== false;
+  let allowedGodowns = null;
+  if (!allLocations) {
+    const idSet = new Set(resolved.godownIds ?? []);
+    const ctx = idSet.size > 0 && typeof identityRepo.listCompanyContext === 'function'
+      ? await identityRepo.listCompanyContext({ companyCode })
+      : null;
+    allowedGodowns = new Set(
+      (ctx?.godowns ?? []).filter((g) => idSet.has(g.id)).map((g) => g.code)
+    );
+  }
+
   return {
     companyId: resolved.company.id,
     role: resolved.membership.role,
     actorRef: resolved.user.authSubject,
+    allLocations,
+    allowedGodowns,
   };
 }
 
-export function createFinanceRouter({ identityRepo, dispatchService, accountingService }) {
+function assertGodownAllowed(m, godown) {
+  if (m.allLocations) return;
+  const code = typeof godown === 'string' ? godown.trim() : '';
+  if (!code || !m.allowedGodowns.has(code)) {
+    throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested godown.');
+  }
+}
+
+export function createFinanceRouter({ identityRepo, dispatchService, accountingService, opsRepo = null }) {
   const router = Router();
 
   // --- Dispatch (S09) ---
@@ -65,7 +87,13 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
         orderId: optionalQuery(req, 'orderId'),
         status: optionalQuery(req, 'status'),
       });
-      res.status(200).json({ company: companyCode, ...result });
+      const items = m.allLocations
+        ? result.items
+        : result.items.filter((t) =>
+            (t.dispatchLines ?? []).length > 0 &&
+            t.dispatchLines.every((dl) => m.allowedGodowns.has(dl.godown))
+          );
+      res.status(200).json({ company: companyCode, ...result, items });
     } catch (err) {
       next(err);
     }
@@ -75,10 +103,36 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, DISPATCH_ROLES);
+      if (!m.allLocations) {
+        if (req.body?.godown !== undefined && req.body?.godown !== null) {
+          assertGodownAllowed(m, req.body.godown);
+        }
+        if (Array.isArray(req.body?.lines)) {
+          for (const line of req.body.lines) {
+            if (line?.godown) {
+              assertGodownAllowed(m, line.godown);
+            } else if (req.body?.godown) {
+              assertGodownAllowed(m, req.body.godown);
+            } else if (line?.orderId || req.body?.orderId) {
+              const oid = line?.orderId || req.body?.orderId;
+              const ord = opsRepo ? await opsRepo.getOrder(m.companyId, oid) : null;
+              if (!ord) {
+                throw new AppError(403, 'FORBIDDEN', 'Access denied for the requested godown.');
+              }
+              assertGodownAllowed(m, ord.godown);
+            } else {
+              assertGodownAllowed(m, null);
+            }
+          }
+        } else {
+          assertGodownAllowed(m, req.body?.godown);
+        }
+      }
       const result = await dispatchService.recordDispatch({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
+        role: m.role,
         idempotencyKey: getIdempotencyKey(req),
       });
       res.status(result.replayed ? 200 : 201).json(result);
@@ -91,10 +145,16 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
     try {
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, DISPATCH_ROLES);
+      if (!m.allLocations) {
+        const existing = await dispatchService.getTrip({ companyId: m.companyId, tripId: req.params.id });
+        for (const dl of existing.trip?.dispatchLines ?? []) {
+          assertGodownAllowed(m, dl.godown);
+        }
+      }
       const result = await dispatchService.recordDelivery({
+        ...req.body,
         companyId: m.companyId,
         tripId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -124,8 +184,8 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, FINANCE_ROLES);
       const result = await accountingService.createInvoice({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -139,9 +199,9 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, FINANCE_ROLES);
       const result = await accountingService.linkInvoiceToDispatch({
+        ...req.body,
         companyId: m.companyId,
         invoiceId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -170,8 +230,8 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, FINANCE_ROLES);
       const result = await accountingService.recordPayment({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
         idempotencyKey: getIdempotencyKey(req),
       });
@@ -186,9 +246,9 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, FINANCE_ROLES);
       const result = await accountingService.allocatePayment({
+        ...req.body,
         companyId: m.companyId,
         paymentId: req.params.id,
-        ...req.body,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);
@@ -217,8 +277,8 @@ export function createFinanceRouter({ identityRepo, dispatchService, accountingS
       const companyCode = requireCompanyQuery(req);
       const m = await requireMembership(req, identityRepo, companyCode, FINANCE_ROLES);
       const result = await accountingService.preparePostingJob({
-        companyId: m.companyId,
         ...req.body,
+        companyId: m.companyId,
         actorRef: m.actorRef,
       });
       res.status(201).json(result);

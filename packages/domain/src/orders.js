@@ -66,7 +66,11 @@ export function isQuoteFresh({
   orderRate,
   currentRate,
 }) {
-  if (orderQuoteVersion !== currentPriceVersion) {
+  if (
+    orderQuoteVersion === undefined ||
+    currentPriceVersion === undefined ||
+    orderQuoteVersion !== currentPriceVersion
+  ) {
     return { fresh: false, reason: 'price_version_changed' };
   }
   if (

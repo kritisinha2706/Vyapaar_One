@@ -105,3 +105,12 @@ No product ticket is complete merely because a specification or test case exists
   - `flutter build apk --release --no-pub --dart-define=AUTH_MODE=fixture --dart-define=API_BASE_URL=http://10.0.2.2:3000`: **Passed** (`50.4 MB` APK built in `435.7s`) using the local AGP `9.1.1` configuration (`apps/mobile/android/settings.gradle.kts`, kept separate from Issue `#10` auth changes pending maintainer approval), Android NDK `28.2.13676358`, and Android SDK Platform `36` revision `2`.
   - Manual release UI verification on `emulator-5554`: Confirmed email, password, verified sign-in, and account creation controls are visible; demo mode, fixture identities, fixture company selection, and demo sign-in controls are absent even with `--dart-define=AUTH_MODE=fixture`. No real credentials or live business data were used.
 - **Skipped checks and remaining risks:** Live TallyPrime import and posting remain disabled. Local `AGP 9.1.1` update in `apps/mobile/android/settings.gradle.kts` is kept separate from Issue `#10` auth changes pending maintainer approval.
+
+### Session 2026-12-31 · Issue #10 Merge Cleanup (`origin/main` + PR #13)
+
+- **Branch & merge state:** `feature/tushar-issue-10-fixture-auth` merged with `origin/main` (`git merge --no-commit --no-ff origin/main`).
+- **Changes made:** Resolved conflicts across `apps/mobile/lib/state.dart`, `apps/mobile/lib/screens/login_screen.dart`, and `apps/mobile/test/owner_mobile_test.dart`, preserving `origin/main` functionality (`_authOpCounter`, expanded roles, `VYAPAAR-01`/`MERIDIAN-02`) and Issue `#10` fixture gating; updated visible fixture card title to `'Demo mode (development fixtures)'` while keeping all widget keys and guards intact.
+- **Verification (`apps/mobile`):**
+  - `flutter analyze --no-pub`: **0 errors, 0 warnings, 36 info lints**.
+  - `flutter test --no-pub`: **38/38 passed**.
+  - Live TallyPrime import and posting remain disabled; synthetic data only.

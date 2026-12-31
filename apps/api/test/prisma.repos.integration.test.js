@@ -15,9 +15,9 @@ describe('Prisma PostgreSQL repos integration', () => {
 
     const prisma = createPrismaClient(connectionString);
     try {
-      const company = await prisma.company.findUnique({ where: { code: 'SS-DEMO' } });
+      const company = await prisma.company.findUnique({ where: { code: 'VYAPAAR-01' } });
       if (!company) {
-        t.skip('SS-DEMO company not found in TEST_DATABASE_URL');
+        t.skip('VYAPAAR-01 company not found in TEST_DATABASE_URL');
         return;
       }
 

@@ -39,7 +39,7 @@ final bool isFixtureAuthEnabled = resolveFixtureAuthEnabled(
 /// restrictions.
 final fixtureAuthEnabledProvider = Provider<bool>((ref) => isFixtureAuthEnabled);
 
-const List<String> fixtureCompanies = ['SS-DEMO', 'OTHER-CO'];
+const List<String> fixtureCompanies = ['VYAPAAR-01', 'MERIDIAN-02'];
 
 class FixtureIdentity {
   const FixtureIdentity({
@@ -60,19 +60,19 @@ const List<FixtureIdentity> fixtureIdentities = [
     token: 'fixture-owner',
     displayName: 'Fixture Owner',
     role: 'OWNER',
-    description: 'Owner access to SS-DEMO',
+    description: 'Owner access to VYAPAAR-01',
   ),
   FixtureIdentity(
     token: 'fixture-accountant',
     displayName: 'Fixture Accountant',
     role: 'ACCOUNTANT',
-    description: 'Accountant access to SS-DEMO',
+    description: 'Accountant access to VYAPAAR-01',
   ),
   FixtureIdentity(
     token: 'fixture-other-owner',
     displayName: 'Fixture Other Owner',
     role: 'OWNER',
-    description: 'Owner access to OTHER-CO',
+    description: 'Owner access to MERIDIAN-02',
   ),
   FixtureIdentity(
     token: 'fixture-disabled',
@@ -88,7 +88,46 @@ const List<FixtureIdentity> fixtureIdentities = [
   ),
 ];
 
-const Set<String> allowedMobileRoles = {'OWNER', 'ACCOUNTANT'};
+const Set<String> allowedMobileRoles = {
+  'OWNER',
+  'ADMIN',
+  'ACCOUNTANT',
+  'YARD',
+  'SALES',
+  'DEALER',
+};
+
+String homeRouteForRole(String role) {
+  switch (role) {
+    case 'OWNER':
+    case 'ACCOUNTANT':
+      return '/home';
+    case 'ADMIN':
+      return '/team';
+    case 'YARD':
+      return '/inventory';
+    case 'SALES':
+      return '/orders';
+    case 'DEALER':
+      return '/dealer';
+    default:
+      return '/denied';
+  }
+}
+
+bool canRoleAccessRoute(String role, String location) {
+  final root = '/${location.split('/').where((s) => s.isNotEmpty).firstOrNull ?? ''}';
+  if (root == '/more') return true;
+  return switch (role) {
+    'OWNER' => true,
+    'ACCOUNTANT' => root != '/team',
+    'ADMIN' => root == '/team' || root == '/dealer',
+    'YARD' => root == '/inventory' || root == '/orders' || root == '/yard',
+    'SALES' => root == '/orders' || root == '/inventory' || root == '/dealer',
+    'DEALER' => root == '/dealer',
+    _ => false,
+  };
+}
 
 class SessionState {
   const SessionState({
@@ -112,6 +151,7 @@ class SessionState {
   bool get isAuthorizedRole => allowedMobileRoles.contains(role);
 
   SessionState copyWith({
+    String? role,
     String? company,
     int? epoch,
     String? authCookie,
@@ -120,7 +160,7 @@ class SessionState {
     return SessionState(
       token: token,
       displayName: displayName,
-      role: role,
+      role: role ?? this.role,
       company: company ?? this.company,
       epoch: epoch ?? this.epoch,
       authCookie: authCookie ?? this.authCookie,
@@ -165,6 +205,7 @@ VyapaarApiClient _requireVyapaarClient(Ref ref) {
 
 class SessionNotifier extends Notifier<SessionState?> {
   int _epochCounter = 0;
+  int _authOpCounter = 0;
 
   @override
   SessionState? build() => null;
@@ -181,6 +222,7 @@ class SessionNotifier extends Notifier<SessionState?> {
     if (!_canUseFixtureAuth) {
       return false;
     }
+    _authOpCounter += 1;
     _epochCounter += 1;
     state = SessionState(
       token: identity.token,
@@ -193,12 +235,14 @@ class SessionNotifier extends Notifier<SessionState?> {
   }
 
   Future<void> _establishNeonSession(NeonAuthSession s) async {
+    final op = ++_authOpCounter;
     final company = state?.company ?? fixtureCompanies.first;
     final role = await _resolveRoleFromBackend(
       baseUrl: ref.read(apiBaseUrlProvider),
       token: s.token,
       company: company,
     );
+    if (op != _authOpCounter) return;
     _epochCounter += 1;
     state = SessionState(
       token: s.token,
@@ -215,9 +259,11 @@ class SessionNotifier extends Notifier<SessionState?> {
     required String email,
     required String password,
   }) async {
+    final op = ++_authOpCounter;
     final s = await ref
         .read(neonAuthClientProvider)
         .signInWithEmail(email: email, password: password);
+    if (op != _authOpCounter) return;
     await _establishNeonSession(s);
   }
 
@@ -226,21 +272,36 @@ class SessionNotifier extends Notifier<SessionState?> {
     required String email,
     required String password,
   }) async {
+    final op = ++_authOpCounter;
     final s = await ref
         .read(neonAuthClientProvider)
         .signUpWithEmail(name: name, email: email, password: password);
+    if (op != _authOpCounter) return;
     await _establishNeonSession(s);
   }
 
-  void switchCompany(String company) {
+  Future<void> switchCompany(String company) async {
     final current = state;
     if (current == null || current.company == company) return;
+    final op = ++_authOpCounter;
+    if (!current.isNeonAuth) {
+      _epochCounter += 1;
+      state = current.copyWith(company: company, epoch: _epochCounter);
+      return;
+    }
+    final role = await _resolveRoleFromBackend(
+      baseUrl: ref.read(apiBaseUrlProvider),
+      token: current.token,
+      company: company,
+    );
+    if (op != _authOpCounter) return;
     _epochCounter += 1;
-    state = current.copyWith(company: company, epoch: _epochCounter);
+    state = current.copyWith(role: role, company: company, epoch: _epochCounter);
   }
 
   void logout() {
     final current = state;
+    _authOpCounter += 1;
     if (current != null && current.isNeonAuth) {
       ref
           .read(neonAuthClientProvider)
@@ -254,12 +315,15 @@ class SessionNotifier extends Notifier<SessionState?> {
     ref.invalidate(stockProvider);
     ref.invalidate(openBillsProvider);
     ref.invalidate(dealerCatalogueProvider);
+    ref.invalidate(dealerCatalogueResultProvider);
     ref.invalidate(syncAttemptsProvider);
     ref.invalidate(inventoryBalancesProvider);
     ref.invalidate(ordersProvider);
     ref.invalidate(invoicesProvider);
     ref.invalidate(paymentsProvider);
     ref.invalidate(postingJobsProvider);
+    ref.invalidate(dispatchesProvider);
+    ref.invalidate(membershipsProvider);
   }
 }
 
@@ -293,10 +357,34 @@ Future<String> _resolveRoleFromBackend({
   } on DioException catch (err) {
     final status = err.response?.statusCode;
     if (status == 403) return 'NONE';
-    if (status == 404) return 'OWNER';
-    return 'NONE';
+    if (status == 401) {
+      throw const NeonAuthException(
+        message: 'Session could not be verified by the API. Please sign in again.',
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+      );
+    }
+    if (status == 404) {
+      throw const NeonAuthException(
+        message: 'Role endpoint (/v1/me) was not found on the API server.',
+        statusCode: 404,
+        code: 'ROUTE_NOT_FOUND',
+      );
+    }
+    throw NeonAuthException(
+      message: status != null
+          ? 'Server error while checking role (HTTP $status).'
+          : 'Could not reach the API server ($baseUrl). Check your connection.',
+      statusCode: status,
+      code: status != null ? 'SERVER_ERROR' : 'NETWORK_ERROR',
+    );
+  } on NeonAuthException {
+    rethrow;
   } catch (_) {
-    return 'NONE';
+    throw const NeonAuthException(
+      message: 'Unexpected error while checking account access.',
+      code: 'UNKNOWN_ERROR',
+    );
   }
 }
 
@@ -339,6 +427,27 @@ final dealerCatalogueProvider = FutureProvider.autoDispose
         token: key.token,
         company: key.company,
       );
+});
+
+final dealerCatalogueResultProvider = FutureProvider.autoDispose
+    .family<({List<DealerCatalogueItem> items, String? partyCode}), ScopeKey>(
+        (ref, key) async {
+  final client = ref.watch(pilotApiClientProvider);
+  if (client is VyapaarApiClient) {
+    final raw = await client.getDealerCatalogueRaw(
+      token: key.token,
+      company: key.company,
+    );
+    return (
+      items: parseDealerCatalogueItems(raw),
+      partyCode: raw['partyCode']?.toString(),
+    );
+  }
+  final items = await client.fetchDealerCatalogue(
+    token: key.token,
+    company: key.company,
+  );
+  return (items: items, partyCode: null);
 });
 
 final syncAttemptsProvider = FutureProvider.autoDispose
@@ -384,6 +493,22 @@ final paymentsProvider = FutureProvider.autoDispose
 final postingJobsProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, ScopeKey>((ref, key) {
   return _requireVyapaarClient(ref).listPostingJobs(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final dispatchesProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listDispatches(
+    token: key.token,
+    company: key.company,
+  );
+});
+
+final membershipsProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, ScopeKey>((ref, key) {
+  return _requireVyapaarClient(ref).listMemberships(
     token: key.token,
     company: key.company,
   );

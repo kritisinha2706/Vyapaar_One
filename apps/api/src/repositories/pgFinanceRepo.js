@@ -36,30 +36,63 @@ function mapInvoiceStateFromDb(state) {
   return INVOICE_STATE_FROM_DB[state] ?? String(state).toUpperCase();
 }
 
+const TRIP_INCLUDE = {
+  godown: true,
+  confirmer: { include: { user: true } },
+  dispatchLines: {
+    include: {
+      reservation: { include: { orderLine: { include: { variant: true } } } },
+      invoiceLinks: true,
+      deliveryLines: true,
+    },
+  },
+};
+
 function mapTripRow(row) {
+  const grossKg = row.grossKg !== null && row.grossKg !== undefined ? decStr(row.grossKg, 6) : null;
+  const tareKg = row.tareKg !== null && row.tareKg !== undefined ? decStr(row.tareKg, 6) : null;
+  const netKg = grossKg !== null && tareKg !== null
+    ? formatDecimal(toBig(row.grossKg, 6) - toBig(row.tareKg, 6), 6)
+    : null;
   return {
     id: row.id,
     companyId: row.companyId,
     godown: row.godown?.code ?? 'A',
     vehicle: row.vehicleNo,
+    vehicleNo: row.vehicleNo,
+    grossKg,
+    tareKg,
+    netKg,
     driverRef: row.driverRef ?? null,
     status: row.status,
     dispatchedAt: row.dispatchedAt.toISOString(),
     confirmedBy: row.confirmer?.user?.authSubject ?? null,
+    dispatchedBy: row.confirmer?.user?.authSubject ?? null,
     version: row.version,
     dispatchLines: (row.dispatchLines ?? []).map((dl) => {
       let linkedQtyBig = 0n;
       for (const l of dl.invoiceLinks ?? []) {
         linkedQtyBig += toBig(l.allocatedQty, 6);
       }
+      let acceptedQtyBig = 0n;
+      let disputedQtyBig = 0n;
+      for (const del of dl.deliveryLines ?? []) {
+        acceptedQtyBig += toBig(del.accepted, 6);
+        disputedQtyBig += toBig(del.disputed, 6);
+      }
+      const linkedStr = formatDecimal(linkedQtyBig, 6);
       return {
         id: dl.id,
         orderId: dl.reservation?.orderLine?.orderId ?? null,
+        godown: row.godown?.code ?? 'A',
         sku: dl.reservation?.orderLine?.variant?.sku ?? '',
         qty: decStr(dl.qtyBase, 6),
         measuredKg: dl.measuredKg !== null ? decStr(dl.measuredKg, 6) : null,
         unit: dl.unit,
-        linkedQty: formatDecimal(linkedQtyBig, 6),
+        linkedQty: linkedStr,
+        invoicedQty: linkedStr,
+        acceptedQty: formatDecimal(acceptedQtyBig, 6),
+        disputedQty: formatDecimal(disputedQtyBig, 6),
       };
     }),
     proofs: [],
@@ -99,6 +132,7 @@ function mapInvoiceRow(row) {
     }
   }
   const totalBig = toBig(row.total, 2);
+  const outstandingBig = totalBig - allocatedBig;
   let status = mapInvoiceStateFromDb(row.state);
   if (row.state === 'issued' || row.state === 'posted') {
     if (totalBig > 0n && allocatedBig >= totalBig) {
@@ -112,8 +146,10 @@ function mapInvoiceRow(row) {
     companyId: row.companyId,
     partyCode: row.party.code,
     number: row.number,
+    invoiceNo: row.number,
     totalAmount: decStr(row.total, 2),
     allocatedAmount: formatDecimal(allocatedBig, 2),
+    outstandingAmount: formatDecimal(outstandingBig > 0n ? outstandingBig : 0n, 2),
     status,
     issuedOn: row.issuedOn.toISOString().slice(0, 10),
     dueOn: row.dueOn ? row.dueOn.toISOString().slice(0, 10) : null,
@@ -193,8 +229,12 @@ export function createPgFinanceRepo(prisma) {
 
     async saveTrip(trip) {
       const client = db();
-      const godown = await resolveGodown(client, trip.companyId, trip.godown ?? 'A');
-      const confirmedBy = await getRequiredActorMembershipId(client, trip.companyId, trip.confirmedBy);
+      const godown = await resolveGodown(client, trip.companyId, trip.godown ?? trip.dispatchLines?.[0]?.godown ?? 'A');
+      const confirmedBy = await getRequiredActorMembershipId(
+        client,
+        trip.companyId,
+        trip.confirmedBy ?? trip.dispatchedBy
+      );
 
       const existing = await client.trip.findUnique({
         where: { companyId_id: { companyId: trip.companyId, id: trip.id } },
@@ -204,17 +244,20 @@ export function createPgFinanceRepo(prisma) {
         const updated = await client.trip.update({
           where: { companyId_id: { companyId: trip.companyId, id: trip.id } },
           data: { status: trip.status, version: { increment: 1 } },
-          include: {
-            godown: true,
-            confirmer: { include: { user: true } },
-            dispatchLines: { include: { reservation: { include: { orderLine: { include: { variant: true } } } }, invoiceLinks: true } },
-          },
+          include: TRIP_INCLUDE,
         });
         return mapTripRow(updated);
       }
 
       const lineCreates = [];
       for (const dl of trip.dispatchLines ?? []) {
+        if (!dl.orderId) {
+          throw new AppError(
+            400,
+            'ORDER_REQUIRED',
+            'orderId is required for each dispatch line in PostgreSQL mode.'
+          );
+        }
         const variant = await resolveVariant(client, trip.companyId, dl.sku);
         const reservation = await client.reservation.findFirst({
           where: {
@@ -244,18 +287,16 @@ export function createPgFinanceRepo(prisma) {
           id: trip.id,
           companyId: trip.companyId,
           godownId: godown.id,
-          vehicleNo: trip.vehicle ?? 'UNKNOWN',
+          vehicleNo: trip.vehicle ?? trip.vehicleNo ?? 'UNKNOWN',
           driverRef: trip.driverRef ?? null,
+          grossKg: trip.grossKg !== undefined && trip.grossKg !== null ? decStr(trip.grossKg, 6) : null,
+          tareKg: trip.tareKg !== undefined && trip.tareKg !== null ? decStr(trip.tareKg, 6) : null,
           dispatchedAt: new Date(trip.dispatchedAt ?? Date.now()),
           confirmedBy,
           status: trip.status,
           dispatchLines: { create: lineCreates },
         },
-        include: {
-          godown: true,
-          confirmer: { include: { user: true } },
-          dispatchLines: { include: { reservation: { include: { orderLine: { include: { variant: true } } } }, invoiceLinks: true } },
-        },
+        include: TRIP_INCLUDE,
       });
       return mapTripRow(created);
     },
@@ -264,11 +305,7 @@ export function createPgFinanceRepo(prisma) {
       const client = db();
       const row = await client.trip.findUnique({
         where: { companyId_id: { companyId, id: tripId } },
-        include: {
-          godown: true,
-          confirmer: { include: { user: true } },
-          dispatchLines: { include: { reservation: { include: { orderLine: { include: { variant: true } } } }, invoiceLinks: true } },
-        },
+        include: TRIP_INCLUDE,
       });
       return row ? mapTripRow(row) : null;
     },
@@ -281,11 +318,7 @@ export function createPgFinanceRepo(prisma) {
           ...(status ? { status } : {}),
           ...(orderId ? { dispatchLines: { some: { reservation: { orderLine: { orderId } } } } } : {}),
         },
-        include: {
-          godown: true,
-          confirmer: { include: { user: true } },
-          dispatchLines: { include: { reservation: { include: { orderLine: { include: { variant: true } } } }, invoiceLinks: true } },
-        },
+        include: TRIP_INCLUDE,
         orderBy: { createdAt: 'desc' },
       });
       return rows.map(mapTripRow);
@@ -298,8 +331,8 @@ export function createPgFinanceRepo(prisma) {
           id: delivery.id ?? randomUUID(),
           companyId: delivery.companyId,
           tripId: delivery.tripId,
-          confirmedAt: new Date(delivery.confirmedAt ?? Date.now()),
-          recipientRef: delivery.recipientRef ?? 'recipient',
+          confirmedAt: new Date(delivery.confirmedAt ?? delivery.recordedAt ?? Date.now()),
+          recipientRef: delivery.recipientRef ?? delivery.recordedBy ?? 'recipient',
           lines: {
             create: (delivery.lines ?? []).map((l) => ({
               companyId: delivery.companyId,
@@ -331,7 +364,7 @@ export function createPgFinanceRepo(prisma) {
 
       const existing = await client.invoice.findUnique({
         where: { companyId_id: { companyId: inv.companyId, id: inv.id } },
-        include: { lines: { include: { links: true } } },
+        include: { lines: { include: { variant: true, links: true } } },
       });
 
       const dbState = mapInvoiceStateToDb(inv.status);
@@ -354,7 +387,7 @@ export function createPgFinanceRepo(prisma) {
             id: inv.id,
             companyId: inv.companyId,
             partyId: party.id,
-            number: inv.number ?? inv.id,
+            number: inv.number ?? inv.invoiceNo ?? inv.id,
             total: decStr(inv.totalAmount, 2),
             state: dbState,
             issuedOn: new Date(inv.issuedOn ?? Date.now()),
@@ -378,12 +411,16 @@ export function createPgFinanceRepo(prisma) {
       const defaultLineId = existing.lines[0]?.id;
       for (const lnk of inv.links ?? []) {
         const exists = existing.lines.some((line) => line.links.some((el) => el.id === lnk.id));
-        if (!exists && (lnk.invoiceLineId || defaultLineId)) {
+        const matchedLineId =
+          lnk.invoiceLineId ||
+          (lnk.sku ? existing.lines.find((line) => line.variant?.sku === lnk.sku)?.id : undefined) ||
+          defaultLineId;
+        if (!exists && matchedLineId) {
           await client.invoiceLink.create({
             data: {
               id: lnk.id ?? randomUUID(),
               companyId: inv.companyId,
-              invoiceLineId: lnk.invoiceLineId ?? defaultLineId,
+              invoiceLineId: matchedLineId,
               dispatchLineId: lnk.dispatchLineId,
               allocatedQty: decStr(lnk.qty, 6),
             },
@@ -417,11 +454,13 @@ export function createPgFinanceRepo(prisma) {
 
     async listInvoices({ companyId, partyCode, status }) {
       const client = db();
+      const upperStatus = status ? String(status).toUpperCase() : null;
+      const isComputedStatus = upperStatus === 'PAID' || upperStatus === 'PARTIAL';
       const rows = await client.invoice.findMany({
         where: {
           companyId,
           ...(partyCode ? { party: { code: partyCode } } : {}),
-          ...(status ? { state: mapInvoiceStateToDb(status) } : {}),
+          ...(status && !isComputedStatus ? { state: mapInvoiceStateToDb(status) } : {}),
         },
         include: {
           party: true,
@@ -430,7 +469,8 @@ export function createPgFinanceRepo(prisma) {
         },
         orderBy: { createdAt: 'desc' },
       });
-      return rows.map(mapInvoiceRow);
+      const mapped = rows.map(mapInvoiceRow);
+      return isComputedStatus ? mapped.filter((inv) => inv.status === upperStatus) : mapped;
     },
 
     async savePayment(payment) {

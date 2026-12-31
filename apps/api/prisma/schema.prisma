@@ -1,4 +1,4 @@
-// Reference Prisma schema for SS Associate / Vyapaar One
+// Reference Prisma schema for VyapaarOne — All-in-One Business Management
 // Covers Database.md groups 01 (Identity & access), 02 (Read model),
 // 03 (Operational stock & purchasing), 04 (Commerce), and 05 (Accounting & reliability).
 // PostgreSQL 14+ DDL source of truth lives in prisma/migrations/.

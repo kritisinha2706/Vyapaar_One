@@ -9,8 +9,8 @@ const fixtureBatch = JSON.parse(
 
 const apiSummaryExample = {
   meta: {
-    company: 'SS-DEMO',
-    batch: 'DEMO-001',
+    company: 'VYAPAAR-01',
+    batch: 'INPROD-001',
     cutoff: '2026-12-23T05:00:00Z',
     date: '2026-12-23',
     stale: false,
@@ -67,7 +67,7 @@ test('rejects extra properties, invalid decimals, invalid dates, and unauthorize
 test('validateBatchBusinessRules checks company match, duplicate keys, and future cutoff', () => {
   const nowIso = '2026-12-23T05:05:00Z';
   assert.deepEqual(
-    validateBatchBusinessRules(fixtureBatch, { queryCompany: 'SS-DEMO', nowIso }),
+    validateBatchBusinessRules(fixtureBatch, { queryCompany: 'VYAPAAR-01', nowIso }),
     { ok: true },
   );
 
@@ -79,7 +79,7 @@ test('validateBatchBusinessRules checks company match, duplicate keys, and futur
   assert.equal(missingCompany.code, 'INVALID_QUERY');
 
   const mismatch = validateBatchBusinessRules(fixtureBatch, {
-    queryCompany: 'OTHER-CO',
+    queryCompany: 'MERIDIAN-02',
     nowIso,
   });
   assert.equal(mismatch.ok, false);
@@ -88,7 +88,7 @@ test('validateBatchBusinessRules checks company match, duplicate keys, and futur
   const dupStock = structuredClone(fixtureBatch);
   dupStock.stock.push({ ...dupStock.stock[0] });
   const dupStockRes = validateBatchBusinessRules(dupStock, {
-    queryCompany: 'SS-DEMO',
+    queryCompany: 'VYAPAAR-01',
     nowIso,
   });
   assert.equal(dupStockRes.ok, false);
@@ -97,14 +97,14 @@ test('validateBatchBusinessRules checks company match, duplicate keys, and futur
   const dupBill = structuredClone(fixtureBatch);
   dupBill.bills.push({ ...dupBill.bills[0] });
   const dupBillRes = validateBatchBusinessRules(dupBill, {
-    queryCompany: 'SS-DEMO',
+    queryCompany: 'VYAPAAR-01',
     nowIso,
   });
   assert.equal(dupBillRes.ok, false);
   assert.equal(dupBillRes.code, 'INVALID_BATCH');
 
   const future = validateBatchBusinessRules(fixtureBatch, {
-    queryCompany: 'SS-DEMO',
+    queryCompany: 'VYAPAAR-01',
     nowIso: '2026-12-23T04:59:59Z',
   });
   assert.equal(future.ok, false);

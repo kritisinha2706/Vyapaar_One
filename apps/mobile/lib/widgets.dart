@@ -2,37 +2,6 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'theme.dart';
 
-class DemoDataBadge extends StatelessWidget {
-  const DemoDataBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF3C7),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTokens.warning.withValues(alpha: 0.45)),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.science_outlined, size: 16, color: AppTokens.warning),
-          SizedBox(width: 6),
-          Text(
-            'Demo data',
-            style: TextStyle(
-              color: AppTokens.warning,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class StatusBanner extends StatelessWidget {
   const StatusBanner({
     super.key,

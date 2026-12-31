@@ -1,11 +1,11 @@
-# Vyapaar One · Owner Mobile (`apps/mobile`)
+# VyapaarOne Mobile (`apps/mobile`)
 
-Flutter implementation of ticket **S04 · Owner mobile experience** (`M01` Owner Home, `M02` Party & Open Bills, Stock list & detail, and More/Logout) using Riverpod, GoRouter, and Dio.
+All-in-One Business Management — Flutter mobile app for inventory, orders, billing, payments, and team operations using Riverpod, GoRouter, and Dio.
 
 ## Prerequisites
 
 - Flutter `3.47.5` (Dart `3.13.4`) or compatible stable channel
-- Running pilot API (`apps/api`) on port `3000` (local synthetic fixture mode)
+- Running pilot API (`apps/api`) on port `3000` (inproduction local fixture mode)
 
 ## Run on Android Emulator
 
@@ -58,9 +58,9 @@ All automated tests run against synthetic fixture data and fake/stub clients; ke
 
 When launched in debug/development mode with `--dart-define=AUTH_MODE=fixture`, the local sign-in screen supports synthetic identities:
 
-- `fixture-owner` (`OWNER`, `SS-DEMO`)
-- `fixture-accountant` (`ACCOUNTANT`, `SS-DEMO`)
-- `fixture-other-owner` (`OWNER`, `OTHER-CO`)
+- `fixture-owner` (`OWNER`, `VYAPAAR-01`)
+- `fixture-accountant` (`ACCOUNTANT`, `VYAPAAR-01`)
+- `fixture-other-owner` (`OWNER`, `MERIDIAN-02`)
 - `fixture-disabled` (denied by role guard)
 - `fixture-unauth` (denied by role guard)
 

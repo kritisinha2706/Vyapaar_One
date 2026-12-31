@@ -415,6 +415,33 @@ abstract interface class VyapaarApiClient implements PilotApiClient {
     required String orderId,
     String? idempotencyKey,
   });
+
+  // --- Memberships ---
+  Future<Map<String, dynamic>> listMemberships({
+    required String token,
+    required String company,
+    String? role,
+    bool? active,
+  });
+
+  Future<Map<String, dynamic>> grantMembership({
+    required String token,
+    required String company,
+    required Map<String, dynamic> body,
+  });
+
+  Future<Map<String, dynamic>> updateMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+    required Map<String, dynamic> body,
+  });
+
+  Future<Map<String, dynamic>> revokeMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+  });
 }
 
 class DioPilotApiClient implements VyapaarApiClient {
@@ -532,6 +559,28 @@ class DioPilotApiClient implements VyapaarApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> _patchJson(
+    String path, {
+    required String token,
+    required Map<String, dynamic> queryParameters,
+    Map<String, dynamic> data = const {},
+    String? idempotencyKey,
+  }) async {
+    try {
+      final response = await _dio.patch<dynamic>(
+        path,
+        queryParameters: queryParameters,
+        data: data,
+        options: Options(
+          headers: _mutatingHeaders(token, idempotencyKey: idempotencyKey),
+        ),
+      );
+      return _parseJsonObject(response.data);
+    } on DioException catch (err) {
+      throw _mapDioError(err);
+    }
+  }
+
   Future<Map<String, dynamic>> _deleteJson(
     String path, {
     required String token,
@@ -607,7 +656,7 @@ class DioPilotApiClient implements VyapaarApiClient {
     if (status == 403) {
       return const PilotApiException(
         code: 'FORBIDDEN',
-        message: 'You do not have permission to view this company.',
+        message: 'You do not have permission for this action.',
         statusCode: 403,
       );
     }
@@ -620,8 +669,8 @@ class DioPilotApiClient implements VyapaarApiClient {
     }
     if (status == 409) {
       return const PilotApiException(
-        code: 'NO_SNAPSHOT',
-        message: 'No snapshot has been published yet.',
+        code: 'CONFLICT',
+        message: 'Request conflicted with current state.',
         statusCode: 409,
       );
     }
@@ -1464,31 +1513,7 @@ class DioPilotApiClient implements VyapaarApiClient {
       token: token,
       company: company,
     );
-    final rawItems = json['items'] as List<dynamic>? ?? const [];
-    final items = <DealerCatalogueItem>[];
-    for (final entry in rawItems) {
-      final m = Map<String, dynamic>.from(entry as Map);
-      final rate = m['rate'];
-      if (rate == null) continue;
-      final sku = (m['sku'] as String?) ?? '';
-      final diameterRaw = m['diameterMm'];
-      final diameterMm = diameterRaw is int
-          ? diameterRaw
-          : int.tryParse(diameterRaw?.toString() ?? '') ??
-              int.tryParse(sku.replaceAll(RegExp(r'[^0-9]'), '')) ??
-              0;
-      items.add(
-        DealerCatalogueItem(
-          brand: (m['brand'] as String?) ?? 'General',
-          grade: (m['grade'] as String?) ?? (m['category'] as String?) ?? '',
-          diameterMm: diameterMm,
-          sku: sku,
-          unit: (m['unit'] as String?) ?? 'unit',
-          rate: rate.toString(),
-        ),
-      );
-    }
-    return items;
+    return parseDealerCatalogueItems(json);
   }
 
   @override
@@ -1561,6 +1586,65 @@ class DioPilotApiClient implements VyapaarApiClient {
   }
 
   @override
+  Future<Map<String, dynamic>> listMemberships({
+    required String token,
+    required String company,
+    String? role,
+    bool? active,
+  }) {
+    return _getJson(
+      '/v1/memberships',
+      token: token,
+      queryParameters: _companyQuery(company, {
+        if (role != null && role.isNotEmpty) 'role': role,
+        if (active != null) 'active': active.toString(),
+      }),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> grantMembership({
+    required String token,
+    required String company,
+    required Map<String, dynamic> body,
+  }) {
+    return _postJson(
+      '/v1/memberships',
+      token: token,
+      queryParameters: _companyQuery(company),
+      data: body,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+    required Map<String, dynamic> body,
+  }) {
+    return _patchJson(
+      '/v1/memberships/${Uri.encodeComponent(membershipId)}',
+      token: token,
+      queryParameters: _companyQuery(company),
+      data: body,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> revokeMembership({
+    required String token,
+    required String company,
+    required String membershipId,
+  }) {
+    return _deleteJson(
+      '/v1/memberships/${Uri.encodeComponent(membershipId)}',
+      token: token,
+      queryParameters: _companyQuery(company),
+    );
+  }
+
+  @override
   Future<String> submitDealerOrder({
     required String token,
     required String company,
@@ -1572,12 +1656,15 @@ class DioPilotApiClient implements VyapaarApiClient {
     String godown = 'A',
     String? idempotencyKey,
   }) async {
-    final json = await createOrder(
+    final trimmedParty = partyCode.trim();
+    final trimmedGodown = godown.trim();
+    final json = await _postJson(
+      '/v1/dealer/orders',
       token: token,
-      company: company,
-      body: {
-        'partyCode': partyCode,
-        'godown': godown,
+      queryParameters: _companyQuery(company),
+      data: {
+        if (trimmedParty.isNotEmpty) 'partyCode': trimmedParty,
+        if (trimmedGodown.isNotEmpty) 'godown': trimmedGodown,
         'lines': lines,
         'shipToAddress': shipToAddress,
         'requestedDate': requestedDate,
@@ -1599,4 +1686,36 @@ class DioPilotApiClient implements VyapaarApiClient {
       message: 'Server did not return an order reference.',
     );
   }
+}
+
+List<DealerCatalogueItem> parseDealerCatalogueItems(Map<String, dynamic> json) {
+  final rawItems = json['items'] as List<dynamic>? ?? const [];
+  final items = <DealerCatalogueItem>[];
+  for (final entry in rawItems) {
+    final m = Map<String, dynamic>.from(entry as Map);
+    final rate = m['rate'];
+    if (rate == null) continue;
+    final sku = (m['sku'] as String?) ?? '';
+    items.add(
+      DealerCatalogueItem(
+        brand: (m['brand'] as String?) ?? 'General',
+        grade: (m['grade'] as String?) ?? (m['category'] as String?) ?? '',
+        diameterMm: _parseDiameterMm(m, sku),
+        sku: sku,
+        unit: (m['unit'] as String?) ?? 'unit',
+        rate: rate.toString(),
+      ),
+    );
+  }
+  return items;
+}
+
+int _parseDiameterMm(Map<String, dynamic> m, String sku) {
+  final raw = m['diameterMm'];
+  if (raw is int) return raw;
+  final parsed = int.tryParse(raw?.toString() ?? '');
+  if (parsed != null) return parsed;
+  final trailing = RegExp(r'(?:^|[^0-9])(\d{1,3})$').firstMatch(sku.trim());
+  if (trailing != null) return int.tryParse(trailing.group(1)!) ?? 0;
+  return 0;
 }

@@ -16,13 +16,13 @@ describe('fixtureAdapter', () => {
   it('loads fixtures/batch.json and exposes all 6 adapter methods cleanly', async () => {
     const adapter = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
 
     const company = await adapter.identifyCompany();
     assert.deepEqual(company, {
-      externalCompanyKey: 'SS-DEMO',
-      companyCode: 'SS-DEMO',
+      externalCompanyKey: 'VYAPAAR-01',
+      companyCode: 'VYAPAAR-01',
       source: 'fixture',
     });
 
@@ -58,7 +58,7 @@ describe('fixtureAdapter', () => {
       await writeFile(
         batchFile,
         JSON.stringify({
-          company: 'SS-DEMO',
+          company: 'VYAPAAR-01',
           batch: 'B-DEC6',
           cutoff: '2026-12-23T05:00:00Z',
           date: '2026-12-23',
@@ -74,7 +74,7 @@ describe('fixtureAdapter', () => {
         'utf8'
       );
 
-      const adapter = createFixtureAdapter({ batchPath: batchFile, companyCode: 'SS-DEMO' });
+      const adapter = createFixtureAdapter({ batchPath: batchFile, companyCode: 'VYAPAAR-01' });
       const controls = await adapter.readControls('2026-12-23');
       assert.equal(controls.totals.stockQuantity, '2.001005');
     } finally {
@@ -109,7 +109,7 @@ describe('syncClient', () => {
   it('retries a transient transport error reusing the exact same batchKey and succeeds on attempt 2', async () => {
     const adapter = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
 
     const seenBatchKeys = [];
@@ -142,7 +142,7 @@ describe('syncClient', () => {
   it('stops immediately (1 attempt) on 422 UNKNOWN_MAPPING', async () => {
     const adapter = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
 
     let attempts = 0;
@@ -170,7 +170,7 @@ describe('syncClient', () => {
   it('stops immediately (1 attempt) on 401 UNAUTHENTICATED', async () => {
     const adapter = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
 
     let attempts = 0;
@@ -198,7 +198,7 @@ describe('syncClient', () => {
   it('stops immediately (1 attempt) on 409 KEY_REUSED', async () => {
     const adapter = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
 
     let attempts = 0;
@@ -226,7 +226,7 @@ describe('syncClient', () => {
   it('pauses without publishing when control totals drift during extraction', async () => {
     const base = createFixtureAdapter({
       batchPath: fixtureBatchPath,
-      companyCode: 'SS-DEMO',
+      companyCode: 'VYAPAAR-01',
     });
     let controlCalls = 0;
     const driftingAdapter = {

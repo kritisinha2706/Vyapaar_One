@@ -15,12 +15,12 @@ import { AuthPanel } from './components/AuthPanel.jsx';
 
 const isNeonAuthMode = Boolean(authClient);
 
-const COMPANIES = ['SS-DEMO', 'OTHER-CO'];
+const INPRODUCTION_COMPANIES = ['VYAPAAR-01', 'MERIDIAN-02'];
 
 const FIXTURE_ACTORS = [
-  { id: 'fixture-owner', label: 'Owner (SS-DEMO)' },
-  { id: 'fixture-accountant', label: 'Accountant (SS-DEMO)' },
-  { id: 'fixture-other-owner', label: 'Owner (OTHER-CO)' },
+  { id: 'fixture-owner', label: 'Owner (VYAPAAR-01)' },
+  { id: 'fixture-accountant', label: 'Accountant (VYAPAAR-01)' },
+  { id: 'fixture-other-owner', label: 'Owner (MERIDIAN-02)' },
   { id: 'fixture-disabled', label: 'Disabled user' },
   { id: 'fixture-unauth', label: 'Unauthenticated' },
 ];
@@ -37,9 +37,11 @@ const NAV_ITEMS = [
 
 export function App() {
   const queryClient = useQueryClient();
-  const [company, setCompany] = useState('SS-DEMO');
+  const [company, setCompany] = useState('VYAPAAR-01');
+  const [companyInput, setCompanyInput] = useState('VYAPAAR-01');
   const [actor, setActor] = useState(isNeonAuthMode ? '' : 'fixture-owner');
   const [neonAuth, setNeonAuth] = useState(null);
+  const [signOutSignal, setSignOutSignal] = useState(0);
   const [navCollapsed, setNavCollapsed] = useState(true);
   const [locationState, setLocationState] = useState(() => parseHashRoute(window.location.hash));
 
@@ -89,8 +91,14 @@ export function App() {
   const meta = statusQuery.data?.meta ?? null;
 
   function handleCompanyChange(nextCompany) {
+    const trimmed = String(nextCompany ?? '').trim();
+    if (!trimmed || trimmed === company) {
+      setCompanyInput(company);
+      return;
+    }
     queryClient.clear();
-    setCompany(nextCompany);
+    setCompany(trimmed);
+    setCompanyInput(trimmed);
     navigate(locationState.route, {});
   }
 
@@ -102,6 +110,7 @@ export function App() {
         // Always clear local auth state even if remote sign-out fails.
       }
       setNeonAuth(null);
+      setSignOutSignal((n) => n + 1);
     }
     queryClient.clear();
     setActor('');
@@ -132,8 +141,8 @@ export function App() {
       <aside className={`sidebar${navCollapsed ? ' collapsed' : ''}`} aria-label="Main navigation">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div className="brand" style={{ borderBottom: 'none', marginBottom: 0, paddingBottom: 6 }}>
-            <div className="brand-title">SS Associate</div>
-            <div className="brand-sub">Office review · W01</div>
+            <div className="brand-title">VyapaarOne</div>
+            <div className="brand-sub">All-in-One Business OS</div>
           </div>
           <button
             type="button"
@@ -163,38 +172,55 @@ export function App() {
         </nav>
 
         <div className="sidebar-footer">
-          Read-only visibility pilot. Tally transport disabled.
+          Inventory, orders, billing, and team operations in one workspace.
         </div>
       </aside>
 
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-controls">
-            <span className="badge badge-primary">{isNeonAuthMode ? 'Neon Auth' : 'Demo mode'}</span>
-            {meta?.fixture && <span className="badge badge-warning">Demo data</span>}
+            <span className="badge badge-primary">{isNeonAuthMode ? 'Neon Auth' : 'In production'}</span>
 
-            <label className="field-inline">
-              <span>Company</span>
-              <select
-                className="select"
+            <form
+              className="field-inline"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleCompanyChange(companyInput);
+              }}
+            >
+              <label htmlFor="company-input">Company</label>
+              <input
+                id="company-input"
+                className="input"
                 aria-label="Company"
-                value={company}
-                onChange={(e) => handleCompanyChange(e.target.value)}
-              >
-                {COMPANIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
+                list={isNeonAuthMode ? undefined : 'companies'}
+                value={companyInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCompanyInput(val);
+                  if (!isNeonAuthMode && INPRODUCTION_COMPANIES.includes(val)) {
+                    handleCompanyChange(val);
+                  }
+                }}
+                onBlur={() => handleCompanyChange(companyInput)}
+                placeholder="Company code"
+                style={{ width: 132 }}
+              />
+              {!isNeonAuthMode && (
+                <datalist id="companies">
+                  {INPRODUCTION_COMPANIES.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              )}
+            </form>
 
             {!isNeonAuthMode && (
               <label className="field-inline">
                 <span>Actor</span>
                 <select
                   className="select"
-                  aria-label="Demo actor token"
+                  aria-label="Actor token"
                   value={actor}
                   onChange={(e) => handleActorChange(e.target.value)}
                 >
@@ -227,14 +253,14 @@ export function App() {
         </header>
 
         <main className="content">
-          <AuthPanel onAuthChange={handleNeonAuthChange} />
+          <AuthPanel onAuthChange={handleNeonAuthChange} signOutSignal={signOutSignal} />
           {!effectiveToken ? (
             <StatePanel
               title="Signed out"
               message={
                 isNeonAuthMode
-                  ? 'Sign in above to access Vyapaar One.'
-                  : 'Cached data has been cleared. Sign in above or select a fixture actor token to review data.'
+                  ? 'Sign in above to access VyapaarOne.'
+                  : 'Cached data has been cleared. Sign in above or select an actor token to review data.'
               }
               action={
                 isNeonAuthMode ? null : (
@@ -243,7 +269,7 @@ export function App() {
                     className="btn btn-primary"
                     onClick={() => handleActorChange('fixture-owner')}
                   >
-                    Sign in as Owner (SS-DEMO)
+                    Sign in as Owner (VYAPAAR-01)
                   </button>
                 )
               }

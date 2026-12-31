@@ -55,10 +55,15 @@ export function InventoryView({ actor, token, company }) {
   const openingMutation = useMutation({
     mutationFn: (payload) => recordOpeningStock({ token, company, payload }),
     onSuccess: (data, vars) => {
+      const balance = data?.balance;
       setFeedback({
         tone: 'success',
         title: 'Opening stock recorded',
-        message: data?.message || `Stock entry saved for ${vars.godown} / ${vars.sku}.`,
+        message:
+          data?.message ||
+          (balance?.sku
+            ? `Stock entry saved for ${balance.godown} / ${balance.sku} (sellable: ${balance.sellable}).`
+            : `Stock entry saved for ${vars.godown} / ${vars.sku}.`),
       });
       setOpening((s) => ({ godown: '', sku: '', qty: '', unit: s.unit, note: '' }));
       queryClient.invalidateQueries({ queryKey: [actor, company, 'ops-balances'] });
@@ -75,7 +80,7 @@ export function InventoryView({ actor, token, company }) {
   const poMutation = useMutation({
     mutationFn: (payload) => createPurchaseOrder({ token, company, payload }),
     onSuccess: (data, vars) => {
-      const poNumber = data?.number || data?.po?.number || data?.id || 'created';
+      const poNumber = data?.purchaseOrder?.id || data?.number || data?.po?.number || data?.id || 'created';
       setFeedback({
         tone: 'success',
         title: 'Purchase order created',
@@ -112,9 +117,8 @@ export function InventoryView({ actor, token, company }) {
     openingMutation.mutate({
       godown: opening.godown.trim(),
       sku: opening.sku.trim(),
-      qty: String(opening.qty).trim(),
-      unit: opening.unit.trim() || 'MT',
-      note: opening.note.trim() || undefined,
+      sellable: String(opening.qty).trim(),
+      damaged: '0',
     });
   }
 
@@ -123,15 +127,9 @@ export function InventoryView({ actor, token, company }) {
     setFeedback(null);
     poMutation.mutate({
       supplier: po.supplier.trim(),
-      party: po.supplier.trim(),
-      lines: [
-        {
-          godown: po.godown.trim(),
-          sku: po.sku.trim(),
-          qty: String(po.qty).trim(),
-          unit: po.unit.trim() || 'MT',
-        },
-      ],
+      godown: po.godown.trim(),
+      sku: po.sku.trim(),
+      orderedQty: String(po.qty).trim(),
     });
   }
 
@@ -266,38 +264,34 @@ export function InventoryView({ actor, token, company }) {
               <tr>
                 <th>Godown</th>
                 <th>SKU</th>
-                <th className="num-col">Physical</th>
+                <th className="num-col">Sellable</th>
                 <th className="num-col">Damaged</th>
                 <th className="num-col">Reserved</th>
                 <th className="num-col">Available</th>
-                <th className="num-col">Shortage</th>
+                <th className="num-col">In transit</th>
+                <th className="num-col">PO pending</th>
               </tr>
             </thead>
             <tbody>
               {items.map((row, idx) => {
                 const rowGodown = row.godown ?? row.godownCode ?? row.yard ?? '—';
                 const rowSku = row.sku ?? row.skuCode ?? '—';
-                const physical = row.physical ?? row.physicalQty ?? '0';
+                const sellable = row.sellable ?? row.physical ?? row.physicalQty ?? '0';
                 const damaged = row.damaged ?? row.damagedQty ?? '0';
                 const reserved = row.reserved ?? row.reservedQty ?? '0';
                 const available = row.available ?? row.availableQty ?? '0';
-                const shortage = row.shortage ?? row.shortageQty ?? '0';
-                const hasShortage = Number(shortage) > 0;
+                const inTransit = row.inTransit ?? '0';
+                const poPending = row.poPending ?? '0';
                 return (
                   <tr key={`${rowGodown}-${rowSku}-${idx}`}>
                     <td><strong>{rowGodown}</strong></td>
                     <td><code>{rowSku}</code></td>
-                    <td className="num-col tabular">{physical}</td>
+                    <td className="num-col tabular">{sellable}</td>
                     <td className="num-col tabular">{damaged}</td>
                     <td className="num-col tabular">{reserved}</td>
                     <td className="num-col tabular"><strong>{available}</strong></td>
-                    <td className="num-col tabular">
-                      {hasShortage ? (
-                        <span className="badge badge-error">{shortage}</span>
-                      ) : (
-                        shortage
-                      )}
-                    </td>
+                    <td className="num-col tabular">{inTransit}</td>
+                    <td className="num-col tabular">{poPending}</td>
                   </tr>
                 );
               })}

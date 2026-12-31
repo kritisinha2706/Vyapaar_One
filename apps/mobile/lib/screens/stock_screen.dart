@@ -47,18 +47,10 @@ class _StockListScreenState extends ConsumerState<StockListScreen> {
       sku: '',
     );
     final stockAsync = ref.watch(stockProvider(scope));
-    final meta = stockAsync.asData?.value.meta;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Stock'),
-        actions: [
-          if (meta?.fixture == true)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(child: DemoDataBadge()),
-            ),
-        ],
       ),
       body: SafeArea(
         child: Column(
@@ -271,13 +263,6 @@ class StockDetailScreen extends ConsumerWidget {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (data.meta.fixture) ...[
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: DemoDataBadge(),
-                  ),
-                  const SizedBox(height: 12),
-                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(18),

@@ -41,17 +41,6 @@ export function createPurchaseOrder({ token, company, payload, idempotencyKey, s
   });
 }
 
-export function receivePurchaseOrder({ token, company, poId, payload, idempotencyKey, signal }) {
-  const safeId = encodeURIComponent(String(poId).trim());
-  return requestJson(`/v1/purchase-orders/${safeId}/receipts?${companyQs(company)}`, {
-    method: 'POST',
-    token,
-    body: { company, ...payload },
-    idempotencyKey,
-    signal,
-  });
-}
-
 export function fetchOrders({ token, company, signal }) {
   const qs = new URLSearchParams({ company });
   return requestJson(`/v1/orders?${qs}`, { token, signal });

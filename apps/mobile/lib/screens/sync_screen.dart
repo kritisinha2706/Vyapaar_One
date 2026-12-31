@@ -74,7 +74,6 @@ class SyncScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            if (status.meta.fixture) const DemoDataBadge(),
                           ],
                         ),
                         const SizedBox(height: 6),

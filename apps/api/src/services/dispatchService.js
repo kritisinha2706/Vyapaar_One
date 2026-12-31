@@ -44,8 +44,12 @@ export function createDispatchService({ financeRepo, opsRepo, clock = () => new 
       allowExcess = false,
       expectedOrderVersion = undefined,
       actorRef,
+      role = undefined,
       idempotencyKey,
     }) {
+      if (allowExcess && role !== 'OWNER') {
+        throw new AppError(403, 'FORBIDDEN', 'Only OWNER may authorize an excess-load dispatch.');
+      }
       const vehicle = requireText(vehicleNo, 'vehicleNo');
       const gross = parseQty(grossKg, 'grossKg');
       const tare = parseQty(tareKg, 'tareKg', { allowZero: true });

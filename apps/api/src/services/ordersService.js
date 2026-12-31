@@ -65,6 +65,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
 
     async setPrice({ companyId, sku, rate, unit = 'unit', actorRef }) {
       const s = requireText(sku, 'sku');
+      const u = requireText(unit, 'unit');
       const r = parseMoney(rate, 'rate');
       return opsRepo.withCompanyLock(companyId, async () => {
         const current = await opsRepo.getPrice(companyId, s);
@@ -73,7 +74,7 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
           companyId,
           sku: s,
           rate: fmtMoney(r),
-          unit,
+          unit: u,
           version,
           updatedBy: actorRef,
           updatedAt: nowIso(),
@@ -97,14 +98,42 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
       });
     },
 
-    async createOrder({ companyId, partyCode, godown, lines, actorRef, idempotencyKey }) {
+    async createOrder({
+      companyId,
+      partyCode,
+      godown,
+      lines,
+      shipToAddress = null,
+      requestedDate = null,
+      freightPayer = null,
+      actorRef,
+      idempotencyKey,
+    }) {
       const party = requireText(partyCode, 'partyCode');
       const g = requireText(godown, 'godown');
       if (!Array.isArray(lines) || lines.length === 0) {
         throw new AppError(400, 'INVALID_INPUT', 'Order must include at least one line.');
       }
+      const optionalText = (val, field) => {
+        if (val === undefined || val === null) return null;
+        if (typeof val !== 'string') {
+          throw new AppError(400, 'INVALID_INPUT', `${field} must be a string.`);
+        }
+        const trimmed = val.trim();
+        return trimmed.length > 0 ? trimmed : null;
+      };
+      const shipTo = optionalText(shipToAddress, 'shipToAddress');
+      const reqDate = optionalText(requestedDate, 'requestedDate');
+      const freight = optionalText(freightPayer, 'freightPayer');
 
-      const payload = { partyCode: party, godown: g, lines };
+      const payload = {
+        partyCode: party,
+        godown: g,
+        lines,
+        shipToAddress: shipTo,
+        requestedDate: reqDate,
+        freightPayer: freight,
+      };
       return runIdempotent(
         opsRepo,
         { companyId, actorRef, operation: 'order.create', idempotencyKey, payload },
@@ -144,6 +173,9 @@ export function createOrdersService({ opsRepo, clock = () => new Date() }) {
             companyId,
             partyCode: party,
             godown: g,
+            shipToAddress: shipTo,
+            requestedDate: reqDate,
+            freightPayer: freight,
             status: 'DRAFT',
             version: 1,
             revision: 1,

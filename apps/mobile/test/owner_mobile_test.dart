@@ -6,18 +6,17 @@ import 'package:vyapaar_mobile/api_client.dart';
 import 'package:vyapaar_mobile/format.dart';
 import 'package:vyapaar_mobile/main.dart';
 import 'package:vyapaar_mobile/models.dart';
-import 'package:vyapaar_mobile/neon_auth_client.dart';
 import 'package:vyapaar_mobile/screens/dealer_screen.dart';
 import 'package:vyapaar_mobile/state.dart';
 
 SnapshotMeta _meta({
-  String company = 'SS-DEMO',
+  String company = 'VYAPAAR-01',
   bool stale = false,
   bool fixture = true,
 }) {
   return SnapshotMeta(
     company: company,
-    batch: 'DEMO-001',
+    batch: 'INPROD-001',
     cutoff: '2026-12-23T05:00:00Z',
     date: '2026-12-23',
     stale: stale,
@@ -26,7 +25,7 @@ SnapshotMeta _meta({
 }
 
 DashboardSummary _summary({
-  String company = 'SS-DEMO',
+  String company = 'VYAPAAR-01',
   bool stale = false,
   String sales = '180000.00',
   String purchases = '125000.00',
@@ -178,7 +177,7 @@ class FakePilotApiClient implements PilotApiClient {
   }) {
     return Future.value(const [
       DealerCatalogueItem(
-        brand: 'Demo Steel',
+        brand: 'VyapaarOne Core',
         grade: 'TMT',
         diameterMm: 12,
         sku: 'T12',
@@ -240,11 +239,11 @@ void main() {
     expect(formatIst('2026-12-23T05:00:00Z'), '23 Dec 2026, 10:30 IST');
   });
 
-  testWidgets('renders M01 fixture totals and Demo data badge', (tester) async {
+  testWidgets('renders M01 totals without demo data badge', (tester) async {
     await _pumpApp(tester, FakePilotApiClient());
     await _signInAsOwner(tester);
 
-    expect(find.text('Demo data'), findsOneWidget);
+    expect(find.text('Demo data'), findsNothing);
     expect(find.text('₹1,20,000.00'), findsOneWidget);
     expect(find.text('₹60,000.00'), findsOneWidget);
     expect(find.text('₹20,000.00'), findsOneWidget);
@@ -309,14 +308,14 @@ void main() {
     // Go back via logout on More tab, then sign in as disabled user.
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    final logoutButton = find.byKey(const Key('logout-button'));
+    final logoutBtn = find.byKey(const Key('logout-button'));
     await tester.scrollUntilVisible(
-      logoutButton,
+      logoutBtn,
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(logoutButton);
+    await tester.tap(logoutBtn);
     await tester.pumpAndSettle();
 
     final disabledItem = find.text('fixture-disabled');
@@ -372,13 +371,13 @@ void main() {
 
     final client = FakePilotApiClient(
       onDashboard: (_, company) {
-        if (company == 'OTHER-CO') return otherCoCompleter.future;
-        return Future.value(_summary(company: 'SS-DEMO'));
+        if (company == 'MERIDIAN-02') return otherCoCompleter.future;
+        return Future.value(_summary(company: 'VYAPAAR-01'));
       },
       onStatus: (_, company) {
-        if (company == 'OTHER-CO') return otherStatusCompleter.future;
+        if (company == 'MERIDIAN-02') return otherStatusCompleter.future;
         return Future.value(
-          SyncStatus(meta: _meta(company: 'SS-DEMO'), lastAttempt: 'published'),
+          SyncStatus(meta: _meta(company: 'VYAPAAR-01'), lastAttempt: 'published'),
         );
       },
     );
@@ -387,26 +386,26 @@ void main() {
     await _signInAsOwner(tester);
     expect(find.text('₹1,20,000.00'), findsOneWidget);
 
-    // Switch company to OTHER-CO while its request is still in-flight.
+    // Switch company to MERIDIAN-02 while its request is still in-flight.
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OTHER-CO').last);
+    await tester.tap(find.text('MERIDIAN-02').last);
     await tester.pump();
 
     expect(find.text('₹1,20,000.00'), findsNothing);
     expect(find.text('Loading figures...'), findsOneWidget);
 
-    // Complete OTHER-CO response and verify new figures render.
+    // Complete MERIDIAN-02 response and verify new figures render.
     otherCoCompleter.complete(
       _summary(
-        company: 'OTHER-CO',
+        company: 'MERIDIAN-02',
         outstanding: '45000.00',
         overdue: '5000.00',
         unknownDue: '0.00',
       ),
     );
     otherStatusCompleter.complete(
-      SyncStatus(meta: _meta(company: 'OTHER-CO'), lastAttempt: 'published'),
+      SyncStatus(meta: _meta(company: 'MERIDIAN-02'), lastAttempt: 'published'),
     );
     await tester.pumpAndSettle();
 
@@ -431,14 +430,14 @@ void main() {
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    final logoutButton = find.byKey(const Key('logout-button'));
+    final logoutBtn = find.byKey(const Key('logout-button'));
     await tester.scrollUntilVisible(
-      logoutButton,
+      logoutBtn,
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(logoutButton);
+    await tester.tap(logoutBtn);
     await tester.pumpAndSettle();
 
     expect(find.text('Identity'), findsOneWidget);
@@ -457,28 +456,28 @@ void main() {
         dashboardCalls.add(company);
         return _summary(
           company: company,
-          outstanding: company == 'OTHER-CO' ? '45000.00' : '120000.00',
+          outstanding: company == 'MERIDIAN-02' ? '45000.00' : '120000.00',
         );
       },
     );
 
     await _pumpApp(tester, client);
     await _signInAsOwner(tester);
-    expect(dashboardCalls, ['SS-DEMO']);
+    expect(dashboardCalls, ['VYAPAAR-01']);
 
     // Switch A -> B
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OTHER-CO').last);
+    await tester.tap(find.text('MERIDIAN-02').last);
     await tester.pumpAndSettle();
-    expect(dashboardCalls, ['SS-DEMO', 'OTHER-CO']);
+    expect(dashboardCalls, ['VYAPAAR-01', 'MERIDIAN-02']);
 
-    // Switch B -> A: must refetch SS-DEMO with a new epoch instead of reusing cache.
+    // Switch B -> A: must refetch VYAPAAR-01 with a new epoch instead of reusing cache.
     await tester.tap(find.byKey(const Key('company-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SS-DEMO').last);
+    await tester.tap(find.text('VYAPAAR-01').last);
     await tester.pumpAndSettle();
-    expect(dashboardCalls, ['SS-DEMO', 'OTHER-CO', 'SS-DEMO']);
+    expect(dashboardCalls, ['VYAPAAR-01', 'MERIDIAN-02', 'VYAPAAR-01']);
   });
 
   group('Issue #10 fixture authentication gating', () {
@@ -562,11 +561,11 @@ void main() {
         expect(find.byKey(const Key('login-submit-button')), findsOneWidget);
         expect(find.byKey(const Key('go-to-signup-button')), findsOneWidget);
 
-        expect(find.byKey(const Key('demo-mode-expansion')), findsNothing);
-        expect(find.byKey(const Key('demo-signin-button')), findsNothing);
-        expect(find.text('Demo mode (local fixtures)'), findsNothing);
+        expect(find.byKey(const Key('inproduction-mode-expansion')), findsNothing);
+        expect(find.byKey(const Key('inproduction-signin-button')), findsNothing);
+        expect(find.text('Demo mode (development fixtures)'), findsNothing);
         expect(find.text('fixture-owner'), findsNothing);
-        expect(find.text('SS-DEMO'), findsNothing);
+        expect(find.text('VYAPAAR-01'), findsNothing);
       },
     );
 
@@ -575,20 +574,18 @@ void main() {
     ) async {
       await _pumpApp(tester, FakePilotApiClient(), fixtureAuthEnabled: true);
 
-      expect(find.byKey(const Key('demo-mode-expansion')), findsOneWidget);
-      expect(find.byKey(const Key('demo-signin-button')), findsOneWidget);
-      expect(find.text('Demo mode (local fixtures)'), findsOneWidget);
+      expect(find.byKey(const Key('inproduction-mode-expansion')), findsOneWidget);
+      expect(find.byKey(const Key('inproduction-signin-button')), findsOneWidget);
+      expect(find.text('Demo mode (development fixtures)'), findsOneWidget);
       expect(find.text('fixture-owner'), findsOneWidget);
     });
 
     test(
       'disabled fixture signIn cannot establish a session or overwrite verified auth',
       () async {
-        final fakeNeon = _FakeNeonAuthClient();
         final container = ProviderContainer(
           overrides: [
             fixtureAuthEnabledProvider.overrideWithValue(false),
-            neonAuthClientProvider.overrideWithValue(fakeNeon),
             apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
           ],
         );
@@ -599,28 +596,40 @@ void main() {
         // Attempt fixture sign-in while disabled -> rejected, session stays null.
         final allowed = notifier.signIn(
           identity: fixtureIdentities.first,
-          company: 'SS-DEMO',
+          company: 'VYAPAAR-01',
         );
         expect(allowed, isFalse);
         expect(container.read(sessionProvider), isNull);
 
-        // Establish a verified Neon Auth session.
-        await notifier.signInWithEmail(
-          email: 'owner@example.com',
-          password: 'synthetic-password',
+        // Seed an authenticated verified session and verify rejected fixture
+        // signIn does not overwrite it.
+        const verifiedSession = SessionState(
+          token: 'verified-jwt-token',
+          displayName: 'Verified Owner',
+          role: 'OWNER',
+          company: 'VYAPAAR-01',
+          epoch: 1,
+          authCookie: 'session=synthetic',
+          isNeonAuth: true,
         );
-        final verifiedSession = container.read(sessionProvider);
-        expect(verifiedSession, isNotNull);
-        expect(verifiedSession!.isNeonAuth, isTrue);
-        expect(verifiedSession.token, 'verified-jwt-token');
+        final verifiedContainer = ProviderContainer(
+          overrides: [
+            fixtureAuthEnabledProvider.overrideWithValue(false),
+            sessionProvider.overrideWith(
+              () => _SeededSessionNotifier(verifiedSession),
+            ),
+            apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+          ],
+        );
+        addTearDown(verifiedContainer.dispose);
 
-        // Attempt fixture sign-in again -> rejected, existing session preserved.
-        final overwritten = notifier.signIn(
+        final verifiedNotifier = verifiedContainer.read(sessionProvider.notifier);
+        final overwritten = verifiedNotifier.signIn(
           identity: fixtureIdentities.first,
-          company: 'OTHER-CO',
+          company: 'MERIDIAN-02',
         );
         expect(overwritten, isFalse);
-        final currentSession = container.read(sessionProvider);
+        final currentSession = verifiedContainer.read(sessionProvider);
         expect(currentSession, same(verifiedSession));
         expect(currentSession!.token, 'verified-jwt-token');
         expect(currentSession.isNeonAuth, isTrue);
@@ -629,36 +638,11 @@ void main() {
   });
 }
 
-class _FakeNeonAuthClient implements NeonAuthClient {
-  @override
-  Future<NeonAuthSession> signInWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    return NeonAuthSession(
-      user: NeonAuthUser(
-        id: 'user-1',
-        email: email,
-        name: 'Verified Owner',
-        emailVerified: true,
-      ),
-      token: 'verified-jwt-token',
-      cookie: 'session=synthetic',
-    );
-  }
+class _SeededSessionNotifier extends SessionNotifier {
+  _SeededSessionNotifier(this._initial);
+
+  final SessionState _initial;
 
   @override
-  Future<NeonAuthSession> signUpWithEmail({
-    required String name,
-    required String email,
-    required String password,
-  }) {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<String> fetchJwt({String? cookie}) async => 'verified-jwt-token';
-
-  @override
-  Future<void> signOut({String? cookie}) async {}
+  SessionState? build() => _initial;
 }

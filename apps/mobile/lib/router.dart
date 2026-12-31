@@ -16,6 +16,7 @@ import 'screens/shell_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/stock_screen.dart';
 import 'screens/sync_screen.dart';
+import 'screens/team_screen.dart';
 import 'screens/yard_screen.dart';
 import 'state.dart';
 import 'widgets.dart';
@@ -46,7 +47,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (location == '/login' || location == '/signup' || location == '/denied') {
-        return '/home';
+        return homeRouteForRole(session.role);
+      }
+
+      if (!canRoleAccessRoute(session.role, location)) {
+        return homeRouteForRole(session.role);
       }
 
       return null;
@@ -107,6 +112,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/sync',
             builder: (context, state) => const SyncScreen(),
+          ),
+          GoRoute(
+            path: '/team',
+            builder: (context, state) => const TeamScreen(),
           ),
           GoRoute(
             path: '/yard',
@@ -217,22 +226,15 @@ class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
     final session = ref.watch(sessionProvider);
     if (session == null) return const SizedBox.shrink();
 
-    final partyCode =
-        (widget.partyCode != null && widget.partyCode!.trim().isNotEmpty)
-            ? widget.partyCode!.trim()
-            : 'D01';
-
-    final godown =
-        (widget.godown != null && widget.godown!.trim().isNotEmpty)
-            ? widget.godown!.trim()
-            : 'A';
+    final partyOverride = widget.partyCode?.trim() ?? '';
+    final godown = widget.godown?.trim() ?? '';
 
     final scope = (
       epoch: session.epoch,
       token: session.token,
       company: session.company,
     );
-    final catalogueAsync = ref.watch(dealerCatalogueProvider(scope));
+    final catalogueAsync = ref.watch(dealerCatalogueResultProvider(scope));
 
     return catalogueAsync.when(
       loading: () => Scaffold(
@@ -244,51 +246,60 @@ class _DealerRouteScreenState extends ConsumerState<_DealerRouteScreen> {
         body: ApiErrorView(
           error: error,
           fallbackTitle: 'Could not load catalogue',
-          onRetry: () => ref.invalidate(dealerCatalogueProvider(scope)),
+          onRetry: () => ref.invalidate(dealerCatalogueResultProvider(scope)),
         ),
       ),
-      data: (items) => DealerCheckoutScreen(
-        catalogue: items,
-        unresolvedCharges: const ['Freight (confirm before dispatch)'],
-        onSubmit: (lines) async {
-          final payloadLines = lines
-              .map((line) => <String, dynamic>{
-                    'sku': line.item.sku,
-                    'qty': line.quantity.toString(),
-                    'unit': line.item.unit,
-                  })
-              .toList();
-          final payloadKey = jsonEncode({
-            'company': session.company,
-            'partyCode': partyCode,
-            'godown': godown,
-            'shipToAddress': 'Not specified',
-            'requestedDate': 'Not specified',
-            'freightPayer': 'To-pay (dealer)',
-            'lines': payloadLines,
-          });
-          if (_idempotencyKey == null || _lastPayloadKey != payloadKey) {
-            _idempotencyKey = _nextIdempotencyKey('dealer');
-            _lastPayloadKey = payloadKey;
-          }
-          final key = _idempotencyKey!;
-          final orderRef =
-              await ref.read(pilotApiClientProvider).submitDealerOrder(
-                    token: session.token,
-                    company: session.company,
-                    partyCode: partyCode,
-                    lines: payloadLines,
-                    shipToAddress: 'Not specified',
-                    requestedDate: 'Not specified',
-                    freightPayer: 'To-pay (dealer)',
-                    godown: godown,
-                    idempotencyKey: key,
-                  );
-          _idempotencyKey = null;
-          _lastPayloadKey = null;
-          return orderRef;
-        },
-      ),
+      data: (result) {
+        final partyCode = partyOverride.isNotEmpty
+            ? partyOverride
+            : (result.partyCode ?? '');
+        return DealerCheckoutScreen(
+          catalogue: result.items,
+          unresolvedCharges: const ['Freight (confirm before dispatch)'],
+          onSubmitWithDetails: (
+            lines, {
+            required shipToAddress,
+            required requestedDate,
+          }) async {
+            final payloadLines = lines
+                .map((line) => <String, dynamic>{
+                      'sku': line.item.sku,
+                      'qty': line.quantity.toString(),
+                      'unit': line.item.unit,
+                    })
+                .toList();
+            final payloadKey = jsonEncode({
+              'company': session.company,
+              'partyCode': partyCode,
+              'godown': godown,
+              'shipToAddress': shipToAddress,
+              'requestedDate': requestedDate,
+              'freightPayer': 'To-pay (dealer)',
+              'lines': payloadLines,
+            });
+            if (_idempotencyKey == null || _lastPayloadKey != payloadKey) {
+              _idempotencyKey = _nextIdempotencyKey('dealer');
+              _lastPayloadKey = payloadKey;
+            }
+            final key = _idempotencyKey!;
+            final orderRef =
+                await ref.read(pilotApiClientProvider).submitDealerOrder(
+                      token: session.token,
+                      company: session.company,
+                      partyCode: partyCode,
+                      lines: payloadLines,
+                      shipToAddress: shipToAddress,
+                      requestedDate: requestedDate,
+                      freightPayer: 'To-pay (dealer)',
+                      godown: godown,
+                      idempotencyKey: key,
+                    );
+            _idempotencyKey = null;
+            _lastPayloadKey = null;
+            return orderRef;
+          },
+        );
+      },
     );
   }
 }

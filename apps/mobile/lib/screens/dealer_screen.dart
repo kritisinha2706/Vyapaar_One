@@ -104,6 +104,7 @@ class DealerCheckoutScreen extends StatefulWidget {
     this.unresolvedCharges = const [],
     this.repriceChanges = const [],
     this.onSubmit,
+    this.onSubmitWithDetails,
   });
 
   final List<DealerCatalogueItem> catalogue;
@@ -124,6 +125,13 @@ class DealerCheckoutScreen extends StatefulWidget {
   /// Submits non-zero cart lines and returns the server order reference.
   final Future<String> Function(List<CartLine> lines)? onSubmit;
 
+  /// Submits non-zero cart lines with ship-to address and requested date.
+  final Future<String> Function(
+    List<CartLine> lines, {
+    required String shipToAddress,
+    required String requestedDate,
+  })? onSubmitWithDetails;
+
   @override
   State<DealerCheckoutScreen> createState() => _DealerCheckoutScreenState();
 }
@@ -131,13 +139,31 @@ class DealerCheckoutScreen extends StatefulWidget {
 class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
   final Map<String, int> _quantities = {};
   final Map<String, TextEditingController> _controllers = {};
+  late final TextEditingController _shipToController;
+  late final TextEditingController _requestedDateController;
   bool _repriceConfirmed = false;
   bool _submitting = false;
   String? _submittedOrderRef;
 
+  String get _shipToAddress {
+    final value = _shipToController.text.trim();
+    return value.isEmpty ? 'Not specified' : value;
+  }
+
+  String get _requestedDate {
+    final value = _requestedDateController.text.trim();
+    return value.isEmpty ? 'Not specified' : value;
+  }
+
   @override
   void initState() {
     super.initState();
+    _shipToController = TextEditingController(
+      text: widget.shipToAddress == 'Not specified' ? '' : widget.shipToAddress,
+    );
+    _requestedDateController = TextEditingController(
+      text: widget.requestedDate == 'Not specified' ? '' : widget.requestedDate,
+    );
     for (final line in widget.initialCart) {
       _quantities[line.item.sku] = line.quantity < 0 ? 0 : line.quantity;
     }
@@ -152,6 +178,8 @@ class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
 
   @override
   void dispose() {
+    _shipToController.dispose();
+    _requestedDateController.dispose();
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -214,9 +242,15 @@ class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
     setState(() => _submitting = true);
     try {
       final lines = _activeLines;
-      final ref = widget.onSubmit != null
-          ? await widget.onSubmit!(lines)
-          : 'ORD-LOCAL';
+      final ref = widget.onSubmitWithDetails != null
+          ? await widget.onSubmitWithDetails!(
+              lines,
+              shipToAddress: _shipToAddress,
+              requestedDate: _requestedDate,
+            )
+          : widget.onSubmit != null
+              ? await widget.onSubmit!(lines)
+              : 'ORD-LOCAL';
       if (mounted) {
         setState(() => _submittedOrderRef = ref);
       }
@@ -239,9 +273,27 @@ class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
         materialAmount: _materialAmount,
         knownCharges: widget.knownCharges,
         unresolvedCharges: widget.unresolvedCharges,
-        shipToAddress: widget.shipToAddress,
-        requestedDate: widget.requestedDate,
+        shipToAddress: _shipToAddress,
+        requestedDate: _requestedDate,
         freightPayer: widget.freightPayer,
+      );
+    }
+
+    if (widget.catalogue.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Dealer checkout')),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'No products available in catalogue yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTokens.muted, fontSize: 15),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -287,8 +339,8 @@ class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
               materialAmount: materialAmount,
               knownCharges: widget.knownCharges,
               unresolvedCharges: widget.unresolvedCharges,
-              shipToAddress: widget.shipToAddress,
-              requestedDate: widget.requestedDate,
+              shipToController: _shipToController,
+              requestedDateController: _requestedDateController,
               freightPayer: widget.freightPayer,
             ),
             const SizedBox(height: 16),
@@ -568,16 +620,16 @@ class _ReviewSummaryCard extends StatelessWidget {
     required this.materialAmount,
     required this.knownCharges,
     required this.unresolvedCharges,
-    required this.shipToAddress,
-    required this.requestedDate,
+    required this.shipToController,
+    required this.requestedDateController,
     required this.freightPayer,
   });
 
   final String materialAmount;
   final String knownCharges;
   final List<String> unresolvedCharges;
-  final String shipToAddress;
-  final String requestedDate;
+  final TextEditingController shipToController;
+  final TextEditingController requestedDateController;
   final String freightPayer;
 
   @override
@@ -598,8 +650,24 @@ class _ReviewSummaryCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            _SummaryRow(label: 'Ship-to address', value: shipToAddress),
-            _SummaryRow(label: 'Requested date', value: requestedDate),
+            TextField(
+              key: const Key('dealer-ship-to-field'),
+              controller: shipToController,
+              decoration: const InputDecoration(
+                labelText: 'Ship-to address',
+                hintText: 'Enter delivery address',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('dealer-requested-date-field'),
+              controller: requestedDateController,
+              decoration: const InputDecoration(
+                labelText: 'Requested date',
+                hintText: 'e.g. 2026-12-31',
+              ),
+            ),
+            const SizedBox(height: 10),
             _SummaryRow(label: 'Freight payer', value: freightPayer),
             const Divider(height: 20, color: AppTokens.cardBorder),
             _AmountRow(

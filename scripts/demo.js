@@ -36,8 +36,8 @@ async function main() {
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-    // 1. Publish DEMO-001
-    const pubRes = await fetch(`${baseUrl}/v1/fixture/batches?company=SS-DEMO`, {
+    // 1. Publish INPROD-001
+    const pubRes = await fetch(`${baseUrl}/v1/fixture/batches?company=VYAPAAR-01`, {
       method: 'POST',
       headers: {
         Authorization: 'Bearer fixture-importer',
@@ -45,28 +45,28 @@ async function main() {
       },
       body: JSON.stringify(batch)
     });
-    console.log('1. Publish DEMO-001:', pubRes.status, await pubRes.json());
+    console.log('1. Publish INPROD-001:', pubRes.status, await pubRes.json());
 
     // 2. Read stock positions
-    const stockRes = await fetch(`${baseUrl}/v1/stock?company=SS-DEMO`, {
+    const stockRes = await fetch(`${baseUrl}/v1/stock?company=VYAPAAR-01`, {
       headers: { Authorization: 'Bearer fixture-owner' }
     });
     const stock = await stockRes.json();
     console.log('2. Stock positions:', stock.items);
 
     // 3. Read dashboard summary
-    const dashRes = await fetch(`${baseUrl}/v1/dashboard?company=SS-DEMO`, {
+    const dashRes = await fetch(`${baseUrl}/v1/dashboard?company=VYAPAAR-01`, {
       headers: { Authorization: 'Bearer fixture-owner' }
     });
     console.log('3. Dashboard summary:', await dashRes.json());
 
     // 4. Attempt corrupted second batch (unknown SKU)
     const badBatch = structuredClone(batch);
-    badBatch.batch = 'DEMO-002';
+    badBatch.batch = 'INPROD-002';
     badBatch.cutoff = '2026-12-23T05:02:00Z';
     badBatch.stock[0].sku = 'UNKNOWN-99';
 
-    const badRes = await fetch(`${baseUrl}/v1/fixture/batches?company=SS-DEMO`, {
+    const badRes = await fetch(`${baseUrl}/v1/fixture/batches?company=VYAPAAR-01`, {
       method: 'POST',
       headers: {
         Authorization: 'Bearer fixture-importer',
@@ -74,10 +74,10 @@ async function main() {
       },
       body: JSON.stringify(badBatch)
     });
-    console.log('4. Corrupted DEMO-002 rejected:', badRes.status, await badRes.json());
+    console.log('4. Corrupted INPROD-002 rejected:', badRes.status, await badRes.json());
 
-    // 5. Confirm DEMO-001 is still served cleanly
-    const verifyRes = await fetch(`${baseUrl}/v1/sync/status?company=SS-DEMO`, {
+    // 5. Confirm INPROD-001 is still served cleanly
+    const verifyRes = await fetch(`${baseUrl}/v1/sync/status?company=VYAPAAR-01`, {
       headers: { Authorization: 'Bearer fixture-owner' }
     });
     console.log('5. Status after failure:', verifyRes.status, await verifyRes.json());

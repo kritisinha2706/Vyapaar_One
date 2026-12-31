@@ -108,7 +108,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'SS Associate · Vyapaar One',
+                      'VyapaarOne',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -120,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Sign in with your account to access live business data.',
+                'All-in-One Business Management · Inventory, orders, billing, payments, and team operations in one app.',
                 style: TextStyle(color: AppTokens.muted, fontSize: 14),
               ),
               const SizedBox(height: 20),
@@ -218,26 +218,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: ExpansionTile(
-                    key: const Key('demo-mode-expansion'),
-                    initiallyExpanded: !kReleaseMode,
+                    key: const Key('inproduction-mode-expansion'),
+                    initiallyExpanded: true,
                     tilePadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 4,
                     ),
                     childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     title: const Text(
-                      'Demo mode (local fixtures)',
+                      'Demo mode (development fixtures)',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppTokens.ink,
-                      ),
-                    ),
-                    subtitle: const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: DemoDataBadge(),
                       ),
                     ),
                     children: [
@@ -260,10 +253,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onTap: () => setState(() {
                               _selectedIdentity = identity;
                               if (identity.token == 'fixture-other-owner') {
-                                _selectedCompany = 'OTHER-CO';
+                                _selectedCompany = 'MERIDIAN-02';
                               } else if (identity.token == 'fixture-owner' ||
                                   identity.token == 'fixture-accountant') {
-                                _selectedCompany = 'SS-DEMO';
+                                _selectedCompany = 'VYAPAAR-01';
                               }
                             }),
                             child: Container(
@@ -357,7 +350,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          key: const Key('demo-signin-button'),
+                          key: const Key('inproduction-signin-button'),
                           onPressed: () {
                             ref.read(sessionProvider.notifier).signIn(
                                   identity: _selectedIdentity,
