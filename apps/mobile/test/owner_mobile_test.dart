@@ -205,13 +205,15 @@ class FakePilotApiClient implements PilotApiClient {
 
 Future<void> _pumpApp(
   WidgetTester tester,
-  PilotApiClient fakeClient,
-) async {
+  PilotApiClient fakeClient, {
+  bool fixtureAuthEnabled = true,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         pilotApiClientProvider.overrideWithValue(fakeClient),
         apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+        fixtureAuthEnabledProvider.overrideWithValue(fixtureAuthEnabled),
       ],
       child: const VyapaarMobileApp(),
     ),
@@ -477,4 +479,170 @@ void main() {
     await tester.pumpAndSettle();
     expect(dashboardCalls, ['VYAPAAR-01', 'MERIDIAN-02', 'VYAPAAR-01']);
   });
+
+  group('Issue #10 fixture authentication gating', () {
+    test('resolveFixtureAuthEnabled fails closed outside explicit dev mode', () {
+      // Default configuration (no AUTH_MODE) -> verified auth.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: '',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+
+      // Explicit development fixture configuration -> enabled.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isTrue,
+      );
+
+      // Simulated release-mode configuration rejects fixture mode even when requested.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: true,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+
+      // Simulated profile-mode configuration rejects fixture mode even when requested.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'fixture',
+          isReleaseMode: false,
+          isProfileMode: true,
+        ),
+        isFalse,
+      );
+
+      // Unsupported or unknown AUTH_MODE values fail closed to verified auth.
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'demo',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+      expect(
+        resolveFixtureAuthEnabled(
+          authMode: 'verified',
+          isReleaseMode: false,
+          isProfileMode: false,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets(
+      'default verified configuration hides fixture controls and keeps verified login visible',
+      (tester) async {
+        // No fixtureAuthEnabledProvider override: defaults to verified auth.
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pilotApiClientProvider.overrideWithValue(FakePilotApiClient()),
+              apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+            ],
+            child: const VyapaarMobileApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('login-email-field')), findsOneWidget);
+        expect(find.byKey(const Key('login-password-field')), findsOneWidget);
+        expect(find.byKey(const Key('login-submit-button')), findsOneWidget);
+        expect(find.byKey(const Key('go-to-signup-button')), findsOneWidget);
+
+        expect(find.byKey(const Key('inproduction-mode-expansion')), findsNothing);
+        expect(find.byKey(const Key('inproduction-signin-button')), findsNothing);
+        expect(find.text('Demo mode (development fixtures)'), findsNothing);
+        expect(find.text('fixture-owner'), findsNothing);
+        expect(find.text('VYAPAAR-01'), findsNothing);
+      },
+    );
+
+    testWidgets('explicit development fixture mode shows fixture controls', (
+      tester,
+    ) async {
+      await _pumpApp(tester, FakePilotApiClient(), fixtureAuthEnabled: true);
+
+      expect(find.byKey(const Key('inproduction-mode-expansion')), findsOneWidget);
+      expect(find.byKey(const Key('inproduction-signin-button')), findsOneWidget);
+      expect(find.text('Demo mode (development fixtures)'), findsOneWidget);
+      expect(find.text('fixture-owner'), findsOneWidget);
+    });
+
+    test(
+      'disabled fixture signIn cannot establish a session or overwrite verified auth',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            fixtureAuthEnabledProvider.overrideWithValue(false),
+            apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(sessionProvider.notifier);
+
+        // Attempt fixture sign-in while disabled -> rejected, session stays null.
+        final allowed = notifier.signIn(
+          identity: fixtureIdentities.first,
+          company: 'VYAPAAR-01',
+        );
+        expect(allowed, isFalse);
+        expect(container.read(sessionProvider), isNull);
+
+        // Seed an authenticated verified session and verify rejected fixture
+        // signIn does not overwrite it.
+        const verifiedSession = SessionState(
+          token: 'verified-jwt-token',
+          displayName: 'Verified Owner',
+          role: 'OWNER',
+          company: 'VYAPAAR-01',
+          epoch: 1,
+          authCookie: 'session=synthetic',
+          isNeonAuth: true,
+        );
+        final verifiedContainer = ProviderContainer(
+          overrides: [
+            fixtureAuthEnabledProvider.overrideWithValue(false),
+            sessionProvider.overrideWith(
+              () => _SeededSessionNotifier(verifiedSession),
+            ),
+            apiBaseUrlProvider.overrideWithValue('http://localhost:3000'),
+          ],
+        );
+        addTearDown(verifiedContainer.dispose);
+
+        final verifiedNotifier = verifiedContainer.read(sessionProvider.notifier);
+        final overwritten = verifiedNotifier.signIn(
+          identity: fixtureIdentities.first,
+          company: 'MERIDIAN-02',
+        );
+        expect(overwritten, isFalse);
+        final currentSession = verifiedContainer.read(sessionProvider);
+        expect(currentSession, same(verifiedSession));
+        expect(currentSession!.token, 'verified-jwt-token');
+        expect(currentSession.isNeonAuth, isTrue);
+      },
+    );
+  });
+}
+
+class _SeededSessionNotifier extends SessionNotifier {
+  _SeededSessionNotifier(this._initial);
+
+  final SessionState _initial;
+
+  @override
+  SessionState? build() => _initial;
 }

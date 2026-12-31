@@ -1,9 +1,43 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'neon_auth_client.dart';
 import 'screens/dealer_screen.dart';
+
+const String _configuredAuthMode = String.fromEnvironment('AUTH_MODE');
+
+/// Resolves whether fixture authentication is enabled for the given build mode
+/// and `AUTH_MODE` compile-time value.
+///
+/// Fails closed to `false` (verified authentication) in release and profile
+/// builds, when `AUTH_MODE` is omitted, or for any unsupported value.
+bool resolveFixtureAuthEnabled({
+  required String authMode,
+  required bool isReleaseMode,
+  required bool isProfileMode,
+}) {
+  if (isReleaseMode || isProfileMode) {
+    return false;
+  }
+  return authMode.trim().toLowerCase() == 'fixture';
+}
+
+/// Compile-time flag indicating whether explicit development fixture auth is
+/// enabled (`--dart-define=AUTH_MODE=fixture` in non-release/non-profile builds).
+final bool isFixtureAuthEnabled = resolveFixtureAuthEnabled(
+  authMode: _configuredAuthMode,
+  isReleaseMode: kReleaseMode,
+  isProfileMode: kProfileMode,
+);
+
+/// Provider exposing whether fixture authentication is enabled.
+///
+/// Production release and profile checks also enforce `!kReleaseMode &&
+/// !kProfileMode` directly so provider overrides cannot bypass build-mode
+/// restrictions.
+final fixtureAuthEnabledProvider = Provider<bool>((ref) => isFixtureAuthEnabled);
 
 const List<String> fixtureCompanies = ['VYAPAAR-01', 'MERIDIAN-02'];
 
@@ -176,10 +210,18 @@ class SessionNotifier extends Notifier<SessionState?> {
   @override
   SessionState? build() => null;
 
-  void signIn({
+  bool get _canUseFixtureAuth {
+    if (kReleaseMode || kProfileMode) return false;
+    return ref.read(fixtureAuthEnabledProvider);
+  }
+
+  bool signIn({
     required FixtureIdentity identity,
     required String company,
   }) {
+    if (!_canUseFixtureAuth) {
+      return false;
+    }
     _authOpCounter += 1;
     _epochCounter += 1;
     state = SessionState(
@@ -189,6 +231,7 @@ class SessionNotifier extends Notifier<SessionState?> {
       company: company,
       epoch: _epochCounter,
     );
+    return true;
   }
 
   Future<void> _establishNeonSession(NeonAuthSession s) async {
