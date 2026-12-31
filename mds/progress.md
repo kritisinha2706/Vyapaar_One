@@ -114,3 +114,21 @@ No product ticket is complete merely because a specification or test case exists
   - `flutter analyze --no-pub`: **0 errors, 0 warnings, 36 info lints**.
   - `flutter test --no-pub`: **38/38 passed**.
   - Live TallyPrime import and posting remain disabled; synthetic data only.
+
+### Session 2026-12-31 · Issue #10 & PR #13 Final Release Verification (`facac33`)
+
+- **Merged revision:** `facac33` on `feature/tushar-issue-10-fixture-auth`.
+- **Release build & install:** Initial build failed with `AccessDeniedException`; after cleaning the generated build folder, `flutter build apk --release --no-pub --dart-define=AUTH_MODE=fixture --dart-define=API_BASE_URL=http://10.0.2.2:3000` **passed** (`51.0 MB` APK in `91.6s`) and installed on `emulator-5554` via `adb install -r`.
+- **Verification results:**
+  - Manual release UI check on `emulator-5554`: Email, password, `Sign In`, and `Create an account` controls are visible, while all fixture login controls are absent.
+  - Merged-code analysis & tests: `0` errors, `0` warnings, `36` info lints; `38/38` tests passed.
+  - No real credentials were used; live TallyPrime import and posting remain disabled.
+
+### Session 2026-12-31 · Issue #10 & PR #13 Final Release Verification (`facac33`)
+
+- **Merged revision:** `facac33` on `feature/tushar-issue-10-fixture-auth`.
+- **Release build & install:** Initial build failed with `AccessDeniedException`; after cleaning the generated build folder, `flutter build apk --release --no-pub --dart-define=AUTH_MODE=fixture --dart-define=API_BASE_URL=http://10.0.2.2:3000` **passed** (`51.0 MB` APK in `91.6s`) and installed on `emulator-5554` via `adb install -r`.
+- **Verification results:**
+  - Manual release UI check on `emulator-5554`: Email, password, `Sign In`, and `Create an account` controls are visible, while all fixture login controls are absent.
+  - Merged-code analysis & tests: `0` errors, `0` warnings, `36` info lints; `38/38` tests passed.
+  - No real credentials were used; live TallyPrime import and posting remain disabled.
