@@ -26,6 +26,8 @@ This guide covers environment setup, local run commands, staging/production safe
 | `STORAGE_BUCKET` | *(optional)* | Private bucket name | Private storage for weighbridge slips/proofs with expiring access links. |
 | `REDIS_URL` | *(optional)* | Redis URL | Only needed once durable BullMQ worker jobs are enabled. |
 
+With `AUTH_MODE=verified` (the default when unset), the API refuses to start unless `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` are both absolute `https` URLs without embedded credentials or a fragment. `http://localhost` is accepted outside production.
+
 ### Office Web Dashboard (`apps/web/.env`, copy from `apps/web/.env.example`)
 
 | Variable | Local | Production |
