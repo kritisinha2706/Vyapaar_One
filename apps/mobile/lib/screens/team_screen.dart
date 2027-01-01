@@ -339,7 +339,7 @@ class TeamScreen extends ConsumerWidget {
                                 ),
                                 decoration: BoxDecoration(
                                   color: active
-                                      ? const Color(0xFFEBF2FC)
+                                      ? AppTokens.softMint
                                       : const Color(0xFFFEECEE),
                                   borderRadius: BorderRadius.circular(12),
                                 ),

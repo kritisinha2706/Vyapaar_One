@@ -123,7 +123,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                             label: Text(filter.label),
                             selected: selected,
                             showCheckmark: true,
-                            selectedColor: const Color(0xFFE3ECFA),
+                            selectedColor: AppTokens.primaryEmerald,
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.white : AppTokens.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
                             onSelected: (_) =>
                                 setState(() => _selectedFilter = filter),
                           ),

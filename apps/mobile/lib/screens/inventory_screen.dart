@@ -376,10 +376,24 @@ class InventoryScreen extends ConsumerWidget {
     final canWrite = _inventoryWriteRoles.contains(session.role);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Inventory')),
+      appBar: AppBar(
+        title: const Text('Inventory'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: PillBadge(
+              label: session.company,
+              color: AppTokens.onSoftMint,
+              backgroundColor: AppTokens.softMint,
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: canWrite
           ? FloatingActionButton.extended(
               key: const Key('add-stock-fab'),
+              backgroundColor: AppTokens.primaryEmerald,
+              foregroundColor: Colors.white,
               onPressed: () => _addOpening(context, ref, session, scope),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add stock'),
@@ -390,37 +404,37 @@ class InventoryScreen extends ConsumerWidget {
           children: [
             if (canWrite)
               SizedBox(
-                height: 52,
+                height: 54,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   children: [
                     ActionChip(
-                      avatar: const Icon(Icons.report_problem_outlined, size: 16),
+                      avatar: const Icon(Icons.report_problem_outlined, size: 16, color: AppTokens.warning),
                       label: const Text('Damage'),
                       onPressed: () => _recordDamage(context, ref, session, scope),
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.delete_outline, size: 16),
+                      avatar: const Icon(Icons.delete_outline, size: 16, color: AppTokens.error),
                       label: const Text('Dispose'),
                       onPressed: () => _disposeDamage(context, ref, session, scope),
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.shopping_bag_outlined, size: 16),
+                      avatar: const Icon(Icons.shopping_bag_outlined, size: 16, color: AppTokens.primaryEmerald),
                       label: const Text('New PO'),
                       onPressed: () => _createPo(context, ref, session, scope),
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.move_to_inbox_outlined, size: 16),
+                      avatar: const Icon(Icons.move_to_inbox_outlined, size: 16, color: AppTokens.primaryEmerald),
                       label: const Text('Receive PO'),
                       onPressed: () => _receivePo(context, ref, session, scope),
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.swap_horiz_rounded, size: 16),
+                      avatar: const Icon(Icons.swap_horiz_rounded, size: 16, color: AppTokens.primaryEmerald),
                       label: const Text('Transfer'),
                       onPressed: () => _createTransfer(context, ref, session, scope),
                     ),
@@ -436,7 +450,7 @@ class InventoryScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.fact_check_outlined, size: 16),
+                      avatar: const Icon(Icons.fact_check_outlined, size: 16, color: AppTokens.primaryEmerald),
                       label: const Text('Count'),
                       onPressed: () => _createCount(context, ref, session, scope),
                     ),
@@ -447,7 +461,7 @@ class InventoryScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.verified_outlined, size: 16),
+                      avatar: const Icon(Icons.verified_outlined, size: 16, color: AppTokens.success),
                       label: const Text('Rebuild check'),
                       onPressed: () => _rebuildCheck(context, ref, session),
                     ),
@@ -456,6 +470,7 @@ class InventoryScreen extends ConsumerWidget {
               ),
             Expanded(
               child: RefreshIndicator(
+                color: AppTokens.primaryEmerald,
                 onRefresh: () async {
                   ref.invalidate(inventoryBalancesProvider(scope));
                   await ref
@@ -480,127 +495,78 @@ class InventoryScreen extends ConsumerWidget {
                             .toList()
                         : const <Map<String, dynamic>>[];
 
+                    final godowns = <String>{
+                      for (final it in items)
+                        (it['godown'] ?? it['yard'] ?? '').toString(),
+                    }..removeWhere((g) => g.isEmpty);
+
                     if (items.isEmpty) {
                       return ListView(
                         padding: const EdgeInsets.all(24),
-                        children: const [
-                          SizedBox(height: 60),
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            size: 42,
-                            color: AppTokens.muted,
-                          ),
-                          SizedBox(height: 12),
-                          Text(
-                            'No inventory balances yet',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppTokens.ink,
+                        children: [
+                          const SizedBox(height: 40),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 56,
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      color: AppTokens.softMint,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: const Icon(
+                                      Icons.inventory_2_outlined,
+                                      size: 28,
+                                      color: AppTokens.primaryEmerald,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  const Text(
+                                    'No inventory balances yet',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTokens.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const Text(
+                                    'Tap "Add stock" or use the actions above to populate balances.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: AppTokens.muted, fontSize: 13),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Tap "Add stock" or use the actions above to populate balances.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: AppTokens.muted),
                           ),
                         ],
                       );
                     }
 
-                    return ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        final sku = (item['sku'] ?? item['variantCode'] ?? '—').toString();
-                        final godown = (item['godown'] ?? item['yard'] ?? '—').toString();
-                        final unit = (item['unit'] ?? '').toString();
-                        final physical = (item['sellable'] ?? item['physical'] ?? item['onHand'] ?? '0').toString();
-                        final reserved = (item['reserved'] ?? '0').toString();
-                        final damaged = (item['damaged'] ?? '0').toString();
-                        final available = item['available']?.toString();
-                        final inTransit = item['inTransit']?.toString();
-                        final poPending = item['poPending']?.toString();
-
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        sku,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTokens.ink,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Godown $godown',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTokens.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 4,
-                                  children: [
-                                    Text(
-                                      'Sellable: $physical${unit.isEmpty ? '' : ' $unit'}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTokens.ink,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Reserved: $reserved',
-                                      style: const TextStyle(fontSize: 13, color: AppTokens.muted),
-                                    ),
-                                    Text(
-                                      'Damaged: $damaged',
-                                      style: const TextStyle(fontSize: 13, color: AppTokens.warning),
-                                    ),
-                                    if (available != null)
-                                      Text(
-                                        'Available: $available',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: AppTokens.success,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    if (inTransit != null)
-                                      Text(
-                                        'In transit: $inTransit',
-                                        style: const TextStyle(fontSize: 13, color: AppTokens.muted),
-                                      ),
-                                    if (poPending != null)
-                                      Text(
-                                        'PO pending: $poPending',
-                                        style: const TextStyle(fontSize: 13, color: AppTokens.muted),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 92),
+                      children: [
+                        HeroMetricCard(
+                          label: 'Operational Balances',
+                          value: '${items.length} ${items.length == 1 ? 'Position' : 'Positions'}',
+                          valueColor: Colors.white,
+                          badge: PillBadge(
+                            label: '${godowns.length} Godown${godowns.length == 1 ? '' : 's'}',
+                            color: AppTokens.onAccentLime,
+                            backgroundColor: AppTokens.accentLime,
                           ),
-                        );
-                      },
+                          subtitle: 'Live godown ledger (separate from Tally stock)',
+                        ),
+                        const SizedBox(height: 14),
+                        for (final item in items) ...[
+                          _InventoryBalanceCard(item: item),
+                          const SizedBox(height: 10),
+                        ],
+                      ],
                     );
                   },
                 ),
@@ -609,6 +575,163 @@ class InventoryScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _InventoryBalanceCard extends StatelessWidget {
+  const _InventoryBalanceCard({required this.item});
+
+  final Map<String, dynamic> item;
+
+  @override
+  Widget build(BuildContext context) {
+    final sku = (item['sku'] ?? item['variantCode'] ?? '—').toString();
+    final godown = (item['godown'] ?? item['yard'] ?? '—').toString();
+    final unit = (item['unit'] ?? '').toString();
+    final physical = (item['sellable'] ?? item['physical'] ?? item['onHand'] ?? '0').toString();
+    final reserved = (item['reserved'] ?? '0').toString();
+    final damaged = (item['damaged'] ?? '0').toString();
+    final available = item['available']?.toString();
+    final inTransit = item['inTransit']?.toString();
+    final poPending = item['poPending']?.toString();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sku,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.ink,
+                    ),
+                  ),
+                ),
+                PillBadge(
+                  label: 'Godown $godown',
+                  color: AppTokens.onSoftMint,
+                  backgroundColor: AppTokens.softMint,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTokens.surfaceSecondary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'Sellable',
+                      value: '$physical${unit.isEmpty ? '' : ' $unit'}',
+                    ),
+                  ),
+                  if (available != null)
+                    Expanded(
+                      child: _MiniStat(
+                        label: 'Available',
+                        value: available,
+                        valueColor: AppTokens.success,
+                      ),
+                    ),
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'Reserved',
+                      value: reserved,
+                    ),
+                  ),
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'Damaged',
+                      value: damaged,
+                      valueColor: (double.tryParse(damaged) ?? 0) > 0
+                          ? AppTokens.warning
+                          : AppTokens.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (inTransit != null || poPending != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 14,
+                children: [
+                  if (inTransit != null)
+                    Text(
+                      'In transit: $inTransit',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTokens.muted,
+                        fontFeatures: AppTokens.tabular,
+                      ),
+                    ),
+                  if (poPending != null)
+                    Text(
+                      'PO pending: $poPending',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTokens.muted,
+                        fontFeatures: AppTokens.tabular,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    this.valueColor = AppTokens.ink,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10.5,
+            color: AppTokens.muted,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: valueColor,
+            fontFeatures: AppTokens.tabular,
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }

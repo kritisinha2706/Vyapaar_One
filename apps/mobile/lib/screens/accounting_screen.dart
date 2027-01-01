@@ -312,14 +312,49 @@ class AccountingScreen extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Accounting'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabs: [
-              Tab(text: 'Invoices'),
-              Tab(text: 'Payments'),
-              Tab(text: 'Posting jobs'),
-              Tab(text: 'Dispatches'),
-            ],
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: PillBadge(
+                label: session.company,
+                color: AppTokens.onSoftMint,
+                backgroundColor: AppTokens.softMint,
+              ),
+            ),
+          ],
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(48),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: AppTokens.cardBorder),
+                  bottom: BorderSide(color: AppTokens.cardBorder),
+                ),
+              ),
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                indicatorColor: AppTokens.primaryEmerald,
+                indicatorWeight: 3,
+                labelColor: AppTokens.primaryEmerald,
+                unselectedLabelColor: AppTokens.muted,
+                labelStyle: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: [
+                  Tab(text: 'Invoices'),
+                  Tab(text: 'Payments'),
+                  Tab(text: 'Posting jobs'),
+                  Tab(text: 'Dispatches'),
+                ],
+              ),
+            ),
           ),
         ),
         body: SafeArea(
@@ -328,6 +363,8 @@ class AccountingScreen extends ConsumerWidget {
               _FinanceListTab(
                 asyncValue: ref.watch(invoicesProvider(scope)),
                 listKeys: const ['items', 'invoices'],
+                heroLabel: 'Sales Invoices',
+                heroBadge: 'Register',
                 emptyLabel: 'No invoices found',
                 fallbackTitle: 'Could not load invoices',
                 onRetry: () => ref.invalidate(invoicesProvider(scope)),
@@ -342,14 +379,31 @@ class AccountingScreen extends ConsumerWidget {
                   final party = (item['partyCode'] ?? item['party'] ?? '—').toString();
                   final status = (item['status'] ?? '—').toString();
                   final total = item['totalAmount'] ?? item['total'] ?? item['amount'];
+                  final sLower = status.toLowerCase();
+                  final isOk = sLower == 'paid' || sLower == 'posted';
+                  final isBad = sLower == 'cancelled' || sLower == 'void';
                   return _ActionCard(
                     title: refNo,
                     subtitle: 'Party $party · $status',
+                    badge: PillBadge(
+                      label: status,
+                      color: isOk
+                          ? AppTokens.success
+                          : isBad
+                              ? AppTokens.error
+                              : AppTokens.onSoftMint,
+                      backgroundColor: isOk
+                          ? AppTokens.successTint
+                          : isBad
+                              ? AppTokens.errorTint
+                              : AppTokens.softMint,
+                    ),
                     trailing: total == null ? null : formatInr(total.toString()),
                     actions: [
-                      OutlinedButton(
+                      OutlinedButton.icon(
                         onPressed: () => _linkInvoice(context, ref, session, scope, id),
-                        child: const Text('Link dispatch'),
+                        icon: const Icon(Icons.link_rounded, size: 16),
+                        label: const Text('Link dispatch'),
                       ),
                     ],
                   );
@@ -358,6 +412,8 @@ class AccountingScreen extends ConsumerWidget {
               _FinanceListTab(
                 asyncValue: ref.watch(paymentsProvider(scope)),
                 listKeys: const ['items', 'payments'],
+                heroLabel: 'Receipts & Payments',
+                heroBadge: 'Allocation',
                 emptyLabel: 'No payments found',
                 fallbackTitle: 'Could not load payments',
                 onRetry: () => ref.invalidate(paymentsProvider(scope)),
@@ -379,11 +435,19 @@ class AccountingScreen extends ConsumerWidget {
                       if (mode.isNotEmpty) mode,
                       if (unapplied != null) 'Unapplied: ${formatInr(unapplied)}',
                     ].join(' · '),
+                    badge: mode.isEmpty
+                        ? null
+                        : PillBadge(
+                            label: mode,
+                            color: AppTokens.info,
+                            backgroundColor: AppTokens.infoTint,
+                          ),
                     trailing: amount == null ? null : formatInr(amount.toString()),
                     actions: [
-                      OutlinedButton(
+                      OutlinedButton.icon(
                         onPressed: () => _allocatePayment(context, ref, session, scope, item),
-                        child: const Text('Allocate'),
+                        icon: const Icon(Icons.call_split_rounded, size: 16),
+                        label: const Text('Allocate'),
                       ),
                     ],
                   );
@@ -392,6 +456,8 @@ class AccountingScreen extends ConsumerWidget {
               _FinanceListTab(
                 asyncValue: ref.watch(postingJobsProvider(scope)),
                 listKeys: const ['items', 'postingJobs', 'jobs'],
+                heroLabel: 'Posting Queue',
+                heroBadge: 'Maker-Checker',
                 emptyLabel: 'No posting jobs found',
                 fallbackTitle: 'Could not load posting jobs',
                 onRetry: () => ref.invalidate(postingJobsProvider(scope)),
@@ -405,9 +471,29 @@ class AccountingScreen extends ConsumerWidget {
                   final state = (item['state'] ?? item['status'] ?? '—').toString().toLowerCase();
                   final voucherType = (item['voucherType'] ?? item['type'] ?? '').toString();
                   final amount = item['amount'];
+                  final isConfirmed = state == 'confirmed';
+                  final isWarn = state == 'unknown' || state == 'submitted';
+                  final isErr = state == 'rejected' || state == 'conflict';
                   return _ActionCard(
                     title: id,
                     subtitle: voucherType.isEmpty ? state : '$voucherType · $state',
+                    badge: PillBadge(
+                      label: state,
+                      color: isConfirmed
+                          ? AppTokens.success
+                          : isErr
+                              ? AppTokens.error
+                              : isWarn
+                                  ? AppTokens.warning
+                                  : AppTokens.onSoftMint,
+                      backgroundColor: isConfirmed
+                          ? AppTokens.successTint
+                          : isErr
+                              ? AppTokens.errorTint
+                              : isWarn
+                                  ? AppTokens.warningTint
+                                  : AppTokens.softMint,
+                    ),
                     trailing: amount == null ? null : formatInr(amount.toString()),
                     actions: [
                       if (state == 'prepared')
@@ -432,6 +518,8 @@ class AccountingScreen extends ConsumerWidget {
               _FinanceListTab(
                 asyncValue: ref.watch(dispatchesProvider(scope)),
                 listKeys: const ['items', 'trips', 'dispatches'],
+                heroLabel: 'Verified Dispatches',
+                heroBadge: 'Weighbridge',
                 emptyLabel: 'No dispatches found',
                 fallbackTitle: 'Could not load dispatches',
                 onRetry: () => ref.invalidate(dispatchesProvider(scope)),
@@ -447,10 +535,16 @@ class AccountingScreen extends ConsumerWidget {
                   return _ActionCard(
                     title: vehicle,
                     subtitle: '$id · $status',
+                    badge: PillBadge(
+                      label: status,
+                      color: AppTokens.success,
+                      backgroundColor: AppTokens.successTint,
+                    ),
                     actions: [
-                      OutlinedButton(
+                      OutlinedButton.icon(
                         onPressed: () => _recordDelivery(context, ref, session, scope, id),
-                        child: const Text('Record delivery'),
+                        icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                        label: const Text('Record delivery'),
                       ),
                     ],
                   );
@@ -468,6 +562,8 @@ class _FinanceListTab extends StatelessWidget {
   const _FinanceListTab({
     required this.asyncValue,
     required this.listKeys,
+    required this.heroLabel,
+    required this.heroBadge,
     required this.emptyLabel,
     required this.fallbackTitle,
     required this.onRetry,
@@ -477,6 +573,8 @@ class _FinanceListTab extends StatelessWidget {
 
   final AsyncValue<Map<String, dynamic>> asyncValue;
   final List<String> listKeys;
+  final String heroLabel;
+  final String heroBadge;
   final String emptyLabel;
   final String fallbackTitle;
   final VoidCallback onRetry;
@@ -485,60 +583,67 @@ class _FinanceListTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        if (headerAction != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: headerAction!,
-            ),
-          ),
-        Expanded(
-          child: asyncValue.when(
-            skipLoadingOnReload: false,
-            skipLoadingOnRefresh: false,
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => ApiErrorView(
-              error: error,
-              fallbackTitle: fallbackTitle,
-              onRetry: onRetry,
-            ),
-            data: (data) {
-              Object? raw;
-              for (final key in listKeys) {
-                if (data[key] is List) {
-                  raw = data[key];
-                  break;
-                }
-              }
-              final items = raw is List
-                  ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
-                  : const <Map<String, dynamic>>[];
+    return asyncValue.when(
+      skipLoadingOnReload: false,
+      skipLoadingOnRefresh: false,
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => ApiErrorView(
+        error: error,
+        fallbackTitle: fallbackTitle,
+        onRetry: onRetry,
+      ),
+      data: (data) {
+        Object? raw;
+        for (final key in listKeys) {
+          if (data[key] is List) {
+            raw = data[key];
+            break;
+          }
+        }
+        final items = raw is List
+            ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : const <Map<String, dynamic>>[];
 
-              if (items.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      emptyLabel,
-                      style: const TextStyle(color: AppTokens.muted, fontSize: 15),
-                    ),
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
+            HeroMetricCard(
+              label: heroLabel,
+              value: '${items.length} ${items.length == 1 ? 'Record' : 'Records'}',
+              valueColor: Colors.white,
+              badge: PillBadge(
+                label: heroBadge,
+                color: AppTokens.onAccentLime,
+                backgroundColor: AppTokens.accentLime,
+              ),
+            ),
+            if (headerAction != null) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: headerAction!,
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (items.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    emptyLabel,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppTokens.muted, fontSize: 14.5),
                   ),
-                );
-              }
-
-              return ListView.separated(
-                padding: const EdgeInsets.all(16),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => itemBuilder(items[index]),
-              );
-            },
-          ),
-        ),
-      ],
+                ),
+              )
+            else
+              for (final item in items) ...[
+                itemBuilder(item),
+                const SizedBox(height: 10),
+              ],
+          ],
+        );
+      },
     );
   }
 }
@@ -547,12 +652,14 @@ class _ActionCard extends StatelessWidget {
   const _ActionCard({
     required this.title,
     required this.subtitle,
+    this.badge,
     this.trailing,
     this.actions = const [],
   });
 
   final String title;
   final String subtitle;
+  final Widget? badge;
   final String? trailing;
   final List<Widget> actions;
 
@@ -571,27 +678,44 @@ class _ActionCard extends StatelessWidget {
                     title,
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontFamily: 'monospace',
                       color: AppTokens.ink,
                     ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (trailing != null)
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
                   Text(
                     trailing!,
                     style: const TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
                       color: AppTokens.ink,
+                      fontFeatures: AppTokens.tabular,
                     ),
                   ),
+                ],
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(color: AppTokens.muted, fontSize: 13),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    style: const TextStyle(color: AppTokens.muted, fontSize: 12.5),
+                  ),
+                ),
+                if (badge != null) ...[
+                  const SizedBox(width: 8),
+                  badge!,
+                ],
+              ],
             ),
             if (actions.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 6, children: actions),
             ],
           ],

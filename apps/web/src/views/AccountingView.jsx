@@ -9,7 +9,15 @@ import {
   reconcilePostingJob,
 } from '../financeApi.js';
 import { formatINR, formatIST } from '../utils.js';
-import { StatePanel, renderApiFailure } from '../components/StatePanel.jsx';
+import { renderApiFailure } from '../components/StatePanel.jsx';
+import { PageHeader } from '../components/ui/PageHeader.jsx';
+import { BentoGrid, ChartCard, MetricCard } from '../components/ui/BentoCard.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Icon } from '../components/ui/BrandMark.jsx';
+import { DataTable } from '../components/ui/DataTable.jsx';
+import { StatusBadge } from '../components/ui/StatusBadge.jsx';
+import { Toast } from '../components/ui/Overlays.jsx';
+import { EmptyState, SkeletonLoader } from '../components/ui/FeedbackStates.jsx';
 
 const POSTING_STATE_TONE = {
   prepared: 'primary',
@@ -17,8 +25,8 @@ const POSTING_STATE_TONE = {
   submitted: 'warning',
   confirmed: 'success',
   unknown: 'warning',
-  conflict: 'error',
-  rejected: 'error',
+  conflict: 'danger',
+  rejected: 'danger',
 };
 
 function toList(data, key) {
@@ -26,12 +34,6 @@ function toList(data, key) {
   if (Array.isArray(data?.items)) return data.items;
   if (Array.isArray(data?.[key])) return data[key];
   return [];
-}
-
-function PostingStateBadge({ state }) {
-  const key = String(state || 'prepared').toLowerCase();
-  const tone = POSTING_STATE_TONE[key] || 'primary';
-  return <span className={`badge badge-${tone}`}>{key}</span>;
 }
 
 function parseDecimal(val) {
@@ -123,7 +125,8 @@ export function AccountingView({ actor, token, company }) {
     mutationFn: ({ jobId, expectedVersion }) =>
       reconcilePostingJob({ token: authToken, company, jobId, expectedVersion }),
     onSuccess: (data, vars) => {
-      const nextState = data?.postingJob?.state || data?.outcome || data?.state || data?.job?.state || 'reconciled';
+      const nextState =
+        data?.postingJob?.state || data?.outcome || data?.state || data?.job?.state || 'reconciled';
       setFeedback({
         tone: 'success',
         title: 'Posting verified',
@@ -161,137 +164,179 @@ export function AccountingView({ actor, token, company }) {
     (paymentsQuery.isFetching && !paymentsQuery.isPending);
 
   return (
-    <>
-      <div className="page-header">
-        <div>
-          <h1>Accounting · W02</h1>
-          <p className="page-subtitle">
-            Accountant matching desk &amp; posting queue · <strong>{company}</strong>
-          </p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {isRefreshing && <span className="badge badge-primary">Refreshing…</span>}
-          <span className="badge badge-primary tabular">
-            {invoices.length} invoice(s)
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-col gap-xl">
+      <PageHeader
+        title="Accounting · Matching & Posting Desk"
+        subtitle={
+          <>
+            Verified dispatches, maker-checker Tally posting queue, payments &amp; invoices ·{' '}
+            <strong>{company}</strong>
+          </>
+        }
+        badge={
+          <div className="flex items-center gap-xs">
+            {isRefreshing && <StatusBadge tone="primary">Refreshing…</StatusBadge>}
+            <StatusBadge tone="primary">{invoices.length} invoice(s)</StatusBadge>
+          </div>
+        }
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              dispatchesQuery.refetch();
+              invoicesQuery.refetch();
+              paymentsQuery.refetch();
+              postingJobsQuery.refetch();
+            }}
+          >
+            <Icon name="refresh" className="text-title-md" />
+            <span>Refresh All</span>
+          </Button>
+        }
+      />
 
       {feedback && (
-        <div
-          className={`detail-panel${feedback.tone === 'success' ? ' detail-panel-ok' : ''}`}
-          role={feedback.tone === 'success' ? 'status' : 'alert'}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <h3>{feedback.title}</h3>
-            <button type="button" className="btn" onClick={() => setFeedback(null)}>
-              Dismiss
-            </button>
-          </div>
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>{feedback.message}</p>
-          {feedback.requestId && (
-            <p style={{ margin: 0, fontSize: 12 }}>
-              Request ID: <code>{feedback.requestId}</code>
-            </p>
-          )}
-        </div>
+        <Toast
+          tone={feedback.tone}
+          title={feedback.title}
+          message={feedback.message}
+          requestId={feedback.requestId}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
-      {/* Panel 1: Verified dispatches */}
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Verified dispatches</h2>
-            <p className="page-subtitle">
-              Weighbridge-verified trips ready to match against invoices.
-            </p>
-          </div>
-          <span className="badge badge-success tabular">{verifiedDispatches.length} ready</span>
-        </div>
+      <BentoGrid>
+        <MetricCard
+          variant="hero"
+          colSpan="col-span-12 lg:col-span-4"
+          label="Posting Queue"
+          value={`${postingJobs.length} Jobs`}
+          subtext="Maker-checker controlled Tally vouchers"
+          icon="approval"
+        />
+        <MetricCard
+          colSpan="col-span-6 lg:col-span-3"
+          label="Verified Dispatches"
+          value={String(verifiedDispatches.length)}
+          subtext="Ready to match"
+          icon="local_shipping"
+        />
+        <MetricCard
+          colSpan="col-span-6 lg:col-span-2"
+          label="Invoices"
+          value={String(invoices.length)}
+          subtext="Sales register"
+          icon="description"
+        />
+        <MetricCard
+          colSpan="col-span-12 lg:col-span-3"
+          label="Payments"
+          value={String(payments.length)}
+          subtext="Receipts & allocations"
+          icon="payments"
+        />
+      </BentoGrid>
 
+      {/* Panel 1: Verified dispatches */}
+      <ChartCard
+        colSpan="col-span-12"
+        title="Verified dispatches"
+        subtitle="Weighbridge-verified trips ready to match against invoices."
+        icon="local_shipping"
+        action={<StatusBadge tone="success">{verifiedDispatches.length} ready</StatusBadge>}
+      >
         {dispatchesQuery.isPending ? (
-          <StatePanel title="Loading dispatches..." message={`Fetching verified dispatches for ${company}.`} />
+          <SkeletonLoader rows={3} />
         ) : dispatchesQuery.isError ? (
           renderApiFailure(dispatchesQuery.error, {
             fallbackTitle: 'Could not load dispatches',
             onRetry: () => dispatchesQuery.refetch(),
           })
-        ) : verifiedDispatches.length === 0 ? (
-          <StatePanel
-            title="No verified dispatches"
-            message="Confirmed yard dispatches will appear here for matching."
-          />
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Dispatch</th>
-                  <th>Vehicle</th>
-                  <th>Party</th>
-                  <th className="num-col">Net (kg)</th>
-                  <th>Status</th>
-                  <th>Recorded</th>
-                </tr>
-              </thead>
-              <tbody>
-                {verifiedDispatches.map((d) => {
-                  const id = d.id ?? d.dispatchId ?? d.number;
-                  return (
-                    <tr key={id}>
-                      <td><strong>{d.number ?? d.dispatchNo ?? id}</strong></td>
-                      <td>{d.vehicleNo ?? d.vehicle ?? '—'}</td>
-                      <td>{d.party ?? d.partyCode ?? '—'}</td>
-                      <td className="num-col tabular">{d.netKg ?? d.netWeightKg ?? '—'}</td>
-                      <td>
-                        <span className="badge badge-success">{d.status ?? d.state ?? 'verified'}</span>
-                      </td>
-                      <td>{formatIST(d.recordedAt ?? d.createdAt ?? d.dispatchedAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={[
+              {
+                key: 'dispatch',
+                label: 'Dispatch',
+                render: (d) => <strong className="font-mono text-mono-sm">{d.number ?? d.dispatchNo ?? d.id ?? d.dispatchId}</strong>,
+              },
+              { key: 'vehicle', label: 'Vehicle', render: (d) => d.vehicleNo ?? d.vehicle ?? '—' },
+              { key: 'party', label: 'Party', render: (d) => d.party ?? d.partyCode ?? '—' },
+              { key: 'netKg', label: 'Net (kg)', align: 'right', render: (d) => d.netKg ?? d.netWeightKg ?? '—' },
+              {
+                key: 'status',
+                label: 'Status',
+                render: (d) => <StatusBadge tone="success">{d.status ?? d.state ?? 'verified'}</StatusBadge>,
+              },
+              {
+                key: 'recorded',
+                label: 'Recorded',
+                render: (d) => formatIST(d.recordedAt ?? d.createdAt ?? d.dispatchedAt),
+              },
+            ]}
+            rows={verifiedDispatches}
+            rowKey={(d) => d.id ?? d.dispatchId ?? d.number}
+            emptyState={
+              <EmptyState
+                icon="local_shipping"
+                title="No verified dispatches"
+                message="Confirmed yard dispatches will appear here for matching."
+              />
+            }
+          />
         )}
-      </section>
+      </ChartCard>
 
       {/* Panel 2: Posting queue */}
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Posting queue</h2>
-          <p className="page-subtitle">
-            Maker-checker approvals for Tally postings. Uncertain writes require reconciliation — never blind retry.
-          </p>
-        </div>
-
+      <ChartCard
+        colSpan="col-span-12"
+        title="Posting queue"
+        subtitle="Maker-checker approvals for Tally postings. Uncertain writes require reconciliation — never blind retry."
+        icon="task_alt"
+      >
         {postingJobsQuery.isPending ? (
-          <StatePanel title="Loading posting queue..." message={`Fetching posting jobs for ${company}.`} />
+          <SkeletonLoader rows={3} />
         ) : postingJobsQuery.isError ? (
           renderApiFailure(postingJobsQuery.error, {
             fallbackTitle: 'Could not load posting queue',
             onRetry: () => postingJobsQuery.refetch(),
           })
-        ) : postingJobs.length === 0 ? (
-          <StatePanel
-            title="Posting queue is empty"
-            message="Prepared voucher posting jobs will appear here for review."
-          />
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Job</th>
-                  <th>Voucher / Ref</th>
-                  <th>Prepared by</th>
-                  <th className="num-col">Amount (INR)</th>
-                  <th>State</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {postingJobs.map((job) => {
+          <DataTable
+            columns={[
+              {
+                key: 'job',
+                label: 'Job',
+                render: (job) => <strong className="font-mono text-mono-sm">{job.number ?? job.id ?? job.jobId}</strong>,
+              },
+              {
+                key: 'ref',
+                label: 'Voucher / Ref',
+                render: (job) => job.correlationRef ?? job.voucherRef ?? job.reference ?? job.invoiceId ?? '—',
+              },
+              {
+                key: 'preparedBy',
+                label: 'Prepared by',
+                render: (job) => job.preparedBy ?? job.maker ?? '—',
+              },
+              {
+                key: 'amount',
+                label: 'Amount (INR)',
+                align: 'right',
+                render: (job) => <strong>{formatINR(job.amount ?? job.totalInr ?? job.amountInr)}</strong>,
+              },
+              {
+                key: 'state',
+                label: 'State',
+                render: (job) => {
+                  const key = String(job.state ?? job.status ?? 'prepared').toLowerCase();
+                  return <StatusBadge tone={POSTING_STATE_TONE[key] || 'primary'}>{key}</StatusBadge>;
+                },
+              },
+              {
+                key: 'actions',
+                label: 'Actions',
+                render: (job) => {
                   const id = job.id ?? job.jobId;
                   const jobRef = job.number ?? id;
                   const stateKey = String(job.state ?? job.status ?? 'prepared').toLowerCase();
@@ -307,198 +352,201 @@ export function AccountingView({ actor, token, company }) {
                   const needsVerify = stateKey === 'unknown' || stateKey === 'submitted';
 
                   return (
-                    <tr key={id}>
-                      <td><strong>{jobRef}</strong></td>
-                      <td>{job.correlationRef ?? job.voucherRef ?? job.reference ?? job.invoiceId ?? '—'}</td>
-                      <td>{preparedBy ?? '—'}</td>
-                      <td className="num-col tabular">
-                        <strong>{formatINR(job.amount ?? job.totalInr ?? job.amountInr)}</strong>
-                      </td>
-                      <td>
-                        <PostingStateBadge state={stateKey} />
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                          {canApprove && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                aria-label={`Approve posting job ${jobRef}`}
-                                disabled={anyActionPending || isMaker}
-                                onClick={() => {
-                                  setFeedback(null);
-                                  approveMutation.mutate({
-                                    jobId: id,
-                                    expectedVersion: job.version ?? job.expectedVersion,
-                                  });
-                                }}
-                              >
-                                Approve
-                              </button>
-                              {isMaker && (
-                                <span style={{ fontSize: 12, color: 'var(--warning)' }}>
-                                  Maker cannot self-approve
-                                </span>
-                              )}
-                            </>
+                    <div className="flex flex-wrap items-center gap-xs">
+                      {canApprove && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            aria-label={`Approve posting job ${jobRef}`}
+                            disabled={anyActionPending || isMaker}
+                            onClick={() => {
+                              setFeedback(null);
+                              approveMutation.mutate({
+                                jobId: id,
+                                expectedVersion: job.version ?? job.expectedVersion,
+                              });
+                            }}
+                          >
+                            Approve
+                          </Button>
+                          {isMaker && (
+                            <span className="font-label text-label-sm text-warning">
+                              Maker cannot self-approve
+                            </span>
                           )}
-                          {needsVerify && (
-                            <button
-                              type="button"
-                              className="btn"
-                              aria-label={`Verify posting job ${jobRef}`}
-                              disabled={anyActionPending}
-                              onClick={() => {
-                                setFeedback(null);
-                                reconcileMutation.mutate({
-                                  jobId: id,
-                                  expectedVersion: job.version ?? job.expectedVersion,
-                                });
-                              }}
-                            >
-                              Verify posting
-                            </button>
-                          )}
-                          {!canApprove && !needsVerify && (
-                            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>—</span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                        </>
+                      )}
+                      {needsVerify && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Verify posting job ${jobRef}`}
+                          disabled={anyActionPending}
+                          onClick={() => {
+                            setFeedback(null);
+                            reconcileMutation.mutate({
+                              jobId: id,
+                              expectedVersion: job.version ?? job.expectedVersion,
+                            });
+                          }}
+                        >
+                          Verify posting
+                        </Button>
+                      )}
+                      {!canApprove && !needsVerify && (
+                        <span className="font-label text-label-sm text-light-text-secondary dark:text-dark-text-secondary">
+                          —
+                        </span>
+                      )}
+                    </div>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+            ]}
+            rows={postingJobs}
+            rowKey={(job) => job.id ?? job.jobId}
+            emptyState={
+              <EmptyState
+                icon="task_alt"
+                title="Posting queue is empty"
+                message="Prepared voucher posting jobs will appear here for review."
+              />
+            }
+          />
         )}
-      </section>
+      </ChartCard>
 
-      {/* Panel 3: Payments & unapplied remainder */}
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Payments</h2>
-          <p className="page-subtitle">
-            Incoming receipts and unapplied remainder awaiting invoice allocation.
-          </p>
-        </div>
-
+      {/* Panel 3 & 4: Payments & Invoices */}
+      <ChartCard
+        colSpan="col-span-12"
+        title="Payments"
+        subtitle="Incoming receipts and unapplied remainder awaiting invoice allocation."
+        icon="payments"
+      >
         {paymentsQuery.isPending ? (
-          <StatePanel title="Loading payments..." message={`Fetching payments for ${company}.`} />
+          <SkeletonLoader rows={3} />
         ) : paymentsQuery.isError ? (
           renderApiFailure(paymentsQuery.error, {
             fallbackTitle: 'Could not load payments',
             onRetry: () => paymentsQuery.refetch(),
           })
-        ) : payments.length === 0 ? (
-          <StatePanel
-            title="No payments recorded"
-            message="Recorded receipts and unapplied balances will appear here."
-          />
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Payment</th>
-                  <th>Party</th>
-                  <th className="num-col">Amount (INR)</th>
-                  <th className="num-col">Applied (INR)</th>
-                  <th className="num-col">Unapplied remainder</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((p) => {
-                  const id = p.id ?? p.paymentId ?? p.reference;
+          <DataTable
+            columns={[
+              {
+                key: 'payment',
+                label: 'Payment',
+                render: (p) => <strong className="font-mono text-mono-sm">{p.reference ?? p.number ?? p.id ?? p.paymentId}</strong>,
+              },
+              { key: 'party', label: 'Party', render: (p) => p.party ?? p.partyCode ?? '—' },
+              { key: 'amount', label: 'Amount (INR)', align: 'right', render: (p) => formatINR(p.amount ?? p.amountInr) },
+              {
+                key: 'applied',
+                label: 'Applied (INR)',
+                align: 'right',
+                render: (p) => formatINR(p.allocatedAmount ?? p.applied ?? p.appliedAmount ?? '0.00'),
+              },
+              {
+                key: 'unapplied',
+                label: 'Unapplied remainder',
+                align: 'right',
+                render: (p) => {
                   const unapplied = computeUnapplied(p);
                   const hasRemainder =
                     unapplied != null &&
                     !String(unapplied).trim().startsWith('-') &&
                     /[1-9]/.test(String(unapplied));
                   return (
-                    <tr key={id}>
-                      <td><strong>{p.reference ?? p.number ?? id}</strong></td>
-                      <td>{p.party ?? p.partyCode ?? '—'}</td>
-                      <td className="num-col tabular">{formatINR(p.amount ?? p.amountInr)}</td>
-                      <td className="num-col tabular">{formatINR(p.allocatedAmount ?? p.applied ?? p.appliedAmount ?? '0.00')}</td>
-                      <td className="num-col tabular">
-                        <strong style={hasRemainder ? { color: 'var(--warning)' } : undefined}>
-                          {formatINR(unapplied)}
-                        </strong>
-                      </td>
-                    </tr>
+                    <strong className={hasRemainder ? 'text-warning' : ''}>
+                      {formatINR(unapplied)}
+                    </strong>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+            ]}
+            rows={payments}
+            rowKey={(p) => p.id ?? p.paymentId ?? p.reference}
+            emptyState={
+              <EmptyState
+                icon="payments"
+                title="No payments recorded"
+                message="Recorded receipts and unapplied balances will appear here."
+              />
+            }
+          />
         )}
-      </section>
-      {/* Panel 4: Invoices */}
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Invoices</h2>
-            <p className="page-subtitle">
-              Issued and linked sales invoices for this company.
-            </p>
-          </div>
-          <span className="badge badge-primary tabular">{invoices.length} total</span>
-        </div>
+      </ChartCard>
 
+      <ChartCard
+        colSpan="col-span-12"
+        title="Invoices"
+        subtitle="Issued and linked sales invoices for this company."
+        icon="description"
+        action={<StatusBadge tone="primary">{invoices.length} total</StatusBadge>}
+      >
         {invoicesQuery.isPending ? (
-          <StatePanel title="Loading invoices..." message={`Fetching invoices for ${company}.`} />
+          <SkeletonLoader rows={3} />
         ) : invoicesQuery.isError ? (
           renderApiFailure(invoicesQuery.error, {
             fallbackTitle: 'Could not load invoices',
             onRetry: () => invoicesQuery.refetch(),
           })
-        ) : invoices.length === 0 ? (
-          <StatePanel
-            title="No invoices recorded"
-            message="Created invoices will appear here for matching and payment allocation."
-          />
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  <th>Party</th>
-                  <th className="num-col">Amount (INR)</th>
-                  <th className="num-col">Open (INR)</th>
-                  <th>Status</th>
-                  <th>Issued</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((inv) => {
-                  const id = inv.id ?? inv.invoiceId ?? inv.number;
+          <DataTable
+            columns={[
+              {
+                key: 'invoice',
+                label: 'Invoice',
+                render: (inv) => <strong className="font-mono text-mono-sm">{inv.number ?? inv.invoiceNo ?? inv.id ?? inv.invoiceId}</strong>,
+              },
+              { key: 'party', label: 'Party', render: (inv) => inv.party ?? inv.partyCode ?? '—' },
+              {
+                key: 'amount',
+                label: 'Amount (INR)',
+                align: 'right',
+                render: (inv) => formatINR(inv.amount ?? inv.totalInr ?? inv.totalAmount),
+              },
+              {
+                key: 'open',
+                label: 'Open (INR)',
+                align: 'right',
+                render: (inv) => (
+                  <strong>{formatINR(inv.outstandingAmount ?? inv.open ?? inv.openAmount ?? inv.balance)}</strong>
+                ),
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                render: (inv) => {
                   const invStatus = String(inv.status ?? inv.state ?? 'issued').toLowerCase();
                   const tone =
                     invStatus === 'paid' || invStatus === 'posted'
                       ? 'success'
                       : invStatus === 'cancelled' || invStatus === 'void'
-                        ? 'error'
+                        ? 'danger'
                         : 'primary';
-                  return (
-                    <tr key={id}>
-                      <td><strong>{inv.number ?? inv.invoiceNo ?? id}</strong></td>
-                      <td>{inv.party ?? inv.partyCode ?? '—'}</td>
-                      <td className="num-col tabular">{formatINR(inv.amount ?? inv.totalInr ?? inv.totalAmount)}</td>
-                      <td className="num-col tabular"><strong>{formatINR(inv.outstandingAmount ?? inv.open ?? inv.openAmount ?? inv.balance)}</strong></td>
-                      <td>
-                        <span className={`badge badge-${tone}`}>{invStatus}</span>
-                      </td>
-                      <td>{formatIST(inv.issuedAt ?? inv.createdAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  return <StatusBadge tone={tone}>{invStatus}</StatusBadge>;
+                },
+              },
+              {
+                key: 'issued',
+                label: 'Issued',
+                render: (inv) => formatIST(inv.issuedAt ?? inv.createdAt),
+              },
+            ]}
+            rows={invoices}
+            rowKey={(inv) => inv.id ?? inv.invoiceId ?? inv.number}
+            emptyState={
+              <EmptyState
+                icon="description"
+                title="No invoices recorded"
+                message="Created invoices will appear here for matching and payment allocation."
+              />
+            }
+          />
         )}
-      </section>
-    </>
+      </ChartCard>
+    </div>
   );
 }

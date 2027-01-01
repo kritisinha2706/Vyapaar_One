@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Pure Dart draft state for M03 Yard dispatch offline recovery (T23).
 class YardDraft {
@@ -56,7 +57,7 @@ class YardDraft {
   }
 }
 
-/// M03 · Yard dispatch form with offline draft recovery and weighbridge guards.
+/// M03 · Yard dispatch form with offline draft recovery and weighbridge guards (Y06).
 class YardScreen extends StatefulWidget {
   const YardScreen({
     super.key,
@@ -221,200 +222,345 @@ class _YardScreenState extends State<YardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Yard dispatch / यार्ड प्रेषण'),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: PillBadge(
+              label: 'Draft Saved',
+              color: AppTokens.onSoftMint,
+              backgroundColor: AppTokens.softMint,
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Column(
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Order progress · Remaining / शेष',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTokens.muted,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                children: [
+                  // Vehicle Number Card (Y06)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Vehicle number / वाहन संख्या',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            key: const Key('yard-vehicle-input'),
+                            controller: _vehicleController,
+                            textCapitalization: TextCapitalization.characters,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              letterSpacing: 0.4,
+                            ),
+                            onChanged: (_) => _updateDraft(),
+                            decoration: InputDecoration(
+                              hintText: 'e.g. MH-12-AB-1234',
+                              filled: true,
+                              fillColor: AppTokens.surfaceSecondary,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${widget.orderedKg} kg ordered · $tripKg kg this trip · $remainingKg kg remaining',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppTokens.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('yard-vehicle-input'),
-              controller: _vehicleController,
-              textCapitalization: TextCapitalization.characters,
-              onChanged: (_) => _updateDraft(),
-              decoration: const InputDecoration(
-                labelText: 'Vehicle number / वाहन संख्या',
-                hintText: 'e.g. MH-12-AB-1234',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('yard-gross-input'),
-                    controller: _grossController,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => _updateDraft(),
-                    decoration: const InputDecoration(
-                      labelText: 'Gross kg / कुल',
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    key: const Key('yard-tare-input'),
-                    controller: _tareController,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => _updateDraft(),
-                    decoration: const InputDecoration(
-                      labelText: 'Tare kg / टेयर',
+                  const SizedBox(height: 12),
+
+                  // Y06 Dark Emerald Net Weight Hero Card
+                  HeroMetricCard(
+                    label: 'Net weight / शुद्ध वजन',
+                    value: net == null ? '—' : '$net kg',
+                    valueKey: const Key('yard-net-preview'),
+                    valueColor: net != null && net <= 0
+                        ? const Color(0xFFFF8A8A)
+                        : AppTokens.accentLime,
+                    badge: const PillBadge(
+                      label: 'Gross - Tare',
+                      color: AppTokens.onAccentLime,
+                      backgroundColor: AppTokens.accentLime,
+                    ),
+                    subtitle:
+                        '${widget.orderedKg} kg ordered · $tripKg kg this trip · $remainingKg kg remaining',
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Gross & Tare Cards (Y06)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Order progress · Remaining / शेष',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('yard-gross-input'),
+                                  controller: _grossController,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: AppTokens.tabular,
+                                  ),
+                                  onChanged: (_) => _updateDraft(),
+                                  decoration: InputDecoration(
+                                    labelText: 'Gross kg / कुल',
+                                    filled: true,
+                                    fillColor: AppTokens.surfaceSecondary,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('yard-tare-input'),
+                                  controller: _tareController,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: AppTokens.tabular,
+                                  ),
+                                  onChanged: (_) => _updateDraft(),
+                                  decoration: InputDecoration(
+                                    labelText: 'Tare kg / टेयर',
+                                    filled: true,
+                                    fillColor: AppTokens.surfaceSecondary,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (grossTareError != null) ...[
+                            const SizedBox(height: 10),
+                            StatusBanner(
+                              icon: Icons.error_outline_rounded,
+                              label: grossTareError,
+                              color: AppTokens.error,
+                              backgroundColor: AppTokens.errorTint,
+                            ),
+                            // Preserved key for widget tests
+                            SizedBox.shrink(
+                              child: Text(
+                                grossTareError,
+                                key: const Key('yard-gross-tare-error'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            if (grossTareError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                grossTareError,
-                key: const Key('yard-gross-tare-error'),
-                style: const TextStyle(
-                  color: AppTokens.error,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Net weight / शुद्ध वजन',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppTokens.muted,
+                  const SizedBox(height: 12),
+
+                  // Allocated kg Card
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            key: const Key('yard-allocated-input'),
+                            controller: _allocatedController,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppTokens.tabular,
+                            ),
+                            onChanged: (_) => _updateDraft(),
+                            decoration: InputDecoration(
+                              labelText: 'Allocated kg / आवंटित वजन',
+                              filled: true,
+                              fillColor: AppTokens.surfaceSecondary,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                          if (unallocated > 0) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              '$unallocated kg unallocated / $unallocated किग्रा अवंटित नहीं',
+                              key: const Key('yard-unallocated-warning'),
+                              style: const TextStyle(
+                                color: AppTokens.warning,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                          if (unallocated < 0) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Allocated kg cannot exceed net weight / आवंटित वजन शुद्ध वजन से अधिक नहीं हो सकता',
+                              key: Key('yard-allocated-exceeds-net-error'),
+                              style: TextStyle(
+                                color: AppTokens.error,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                          if (_isExcessBlocked) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Excess over ordered quantity blocked without hold notice / होल्ड सूचना के बिना अतिरिक्त प्रेषण अवरुद्ध',
+                              key: Key('yard-excess-error'),
+                              style: TextStyle(
+                                color: AppTokens.error,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    Text(
-                      net == null ? '—' : '$net kg',
-                      key: const Key('yard-net-preview'),
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: net != null && net <= 0
-                            ? AppTokens.error
-                            : AppTokens.ink,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Kanta Slip Card (Y06)
+                  Card(
+                    child: CheckboxListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      activeColor: AppTokens.primaryEmerald,
+                      secondary: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppTokens.softMint,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_outlined,
+                          color: AppTokens.primaryEmerald,
+                        ),
+                      ),
+                      title: const Text(
+                        'Weighbridge slip attached / पर्ची संलग्न',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                      value: _draft.slipAttached,
+                      onChanged: (checked) {
+                        setState(() {
+                          _draft = _draft.copyWith(
+                            slipAttached: checked ?? false,
+                            lastSavedAt: DateTime.now(),
+                          );
+                        });
+                        widget.onSaveDraft?.call(_draft);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Y06 Sticky Bottom Action Bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppTokens.cardBorder)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton(
+                      key: const Key('yard-save-draft-button'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize:
+                            const Size(0, AppTokens.primaryCtaHeight),
+                      ),
+                      onPressed: _saveDraftExplicitly,
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Save draft / ड्राफ्ट सहेजें'),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('yard-allocated-input'),
-              controller: _allocatedController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: (_) => _updateDraft(),
-              decoration: const InputDecoration(
-                labelText: 'Allocated kg / आवंटित वजन',
-              ),
-            ),
-            if (unallocated > 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                '$unallocated kg unallocated / $unallocated किग्रा अवंटित नहीं',
-                key: const Key('yard-unallocated-warning'),
-                style: const TextStyle(
-                  color: AppTokens.warning,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-            if (unallocated < 0) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Allocated kg cannot exceed net weight / आवंटित वजन शुद्ध वजन से अधिक नहीं हो सकता',
-                key: Key('yard-allocated-exceeds-net-error'),
-                style: TextStyle(
-                  color: AppTokens.error,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-            if (_isExcessBlocked) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Excess over ordered quantity blocked without hold notice / होल्ड सूचना के बिना अतिरिक्त प्रेषण अवरुद्ध',
-                key: Key('yard-excess-error'),
-                style: TextStyle(
-                  color: AppTokens.error,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Weighbridge slip attached / पर्ची संलग्न'),
-              value: _draft.slipAttached,
-              onChanged: (checked) {
-                setState(() {
-                  _draft = _draft.copyWith(
-                    slipAttached: checked ?? false,
-                    lastSavedAt: DateTime.now(),
-                  );
-                });
-                widget.onSaveDraft?.call(_draft);
-              },
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: AppTokens.minTouchTarget,
-              child: OutlinedButton(
-                key: const Key('yard-save-draft-button'),
-                onPressed: _saveDraftExplicitly,
-                child: const Text('Save draft / ड्राफ्ट सहेजें'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: AppTokens.minTouchTarget,
-              child: FilledButton(
-                key: const Key('yard-confirm-button'),
-                onPressed: _isValid && !_submitting ? _handleConfirm : null,
-                child: const Text('Confirm dispatch / प्रेषण की पुष्टि करें'),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton(
+                      key: const Key('yard-confirm-button'),
+                      onPressed: _isValid && !_submitting ? _handleConfirm : null,
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Confirm dispatch / प्रेषण की पुष्टि करें'),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

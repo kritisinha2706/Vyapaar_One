@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Pure Dart catalogue item for M04 Dealer checkout.
 class DealerCatalogueItem {
@@ -346,7 +347,7 @@ class _DealerCheckoutScreenState extends State<DealerCheckoutScreen> {
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              height: AppTokens.minTouchTarget,
+              height: AppTokens.primaryCtaHeight,
               child: FilledButton(
                 key: const Key('dealer-submit-button'),
                 onPressed: _canSubmit ? _handleSubmit : null,
@@ -377,9 +378,9 @@ class _RepriceBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       key: const Key('dealer-reprice-banner'),
-      color: const Color(0xFFFFFBEB),
+      color: AppTokens.warningTint,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.cardRadius),
         side: const BorderSide(color: AppTokens.warning, width: 1.5),
       ),
       child: Padding(
@@ -487,15 +488,35 @@ class _BrandGradeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              header,
-              style: const TextStyle(
-                color: AppTokens.ink,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppTokens.softMint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.layers_outlined,
+                    size: 18,
+                    color: AppTokens.primaryEmerald,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    header,
+                    style: const TextStyle(
+                      color: AppTokens.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0) const Divider(height: 20, color: AppTokens.cardBorder),
               _DiameterRow(
@@ -841,51 +862,32 @@ class _ReceiptView extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Card(
+            HeroMetricCard(
               key: const Key('dealer-receipt-card'),
+              label: 'Awaiting approval',
+              value: 'Order reference: $orderRef',
+              valueKey: const Key('dealer-order-ref'),
+              valueColor: AppTokens.accentLime,
+              badge: const PillBadge(
+                label: 'Submitted',
+                color: AppTokens.onAccentLime,
+                backgroundColor: AppTokens.accentLime,
+              ),
+              subtitle: 'Ship-to: $shipToAddress · Requested: $requestedDate',
+              footerLabel: 'Material amount',
+              footerValue: formatInr(materialAmount),
+            ),
+            const SizedBox(height: 14),
+            Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
-                      children: [
-                        Icon(
-                          Icons.hourglass_top_rounded,
-                          color: AppTokens.warning,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Awaiting approval',
-                          style: TextStyle(
-                            color: AppTokens.warning,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Order reference: $orderRef',
-                      key: const Key('dealer-order-ref'),
-                      style: const TextStyle(
-                        color: AppTokens.ink,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
                     _SummaryRow(label: 'Ship-to address', value: shipToAddress),
                     _SummaryRow(label: 'Requested date', value: requestedDate),
                     _SummaryRow(label: 'Freight payer', value: freightPayer),
                     const Divider(height: 20, color: AppTokens.cardBorder),
-                    _AmountRow(
-                      label: 'Material amount',
-                      value: formatInr(materialAmount),
-                      emphasize: true,
-                    ),
-                    const SizedBox(height: 6),
                     _AmountRow(
                       label: 'Known charges',
                       value: formatInr(knownCharges),
