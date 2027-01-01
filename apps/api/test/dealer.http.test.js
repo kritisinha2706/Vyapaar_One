@@ -451,3 +451,37 @@ test('Repeat order compares rates numerically across decimal scales', async (t) 
   assert.equal(repeat.body.requiresConfirmation, false);
   assert.deepEqual(repeat.body.changedLines, []);
 });
+
+test('Invite acceptance: access only after accept, safe retry, single use, revocation', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const q = '?company=VYAPAAR-01';
+  const catalogue = () => srv.req('GET', `/v1/dealer/catalogue${q}`, { token: 'dealer-a' });
+  const accept = (token, as = 'dealer-a') =>
+    srv.req('POST', '/v1/dealer/invites/accept', { token: as, body: { token } });
+  const create = async () =>
+    (await srv.req('POST', `/v1/dealer/invites${q}`, { body: { partyCode: 'D01' } })).body.invite;
+
+  const invite = await create();
+  assert.equal((await catalogue()).status, 403);
+  assert.equal((await accept('wrong-token')).status, 404);
+  assert.equal((await accept(invite.token)).status, 200);
+  assert.equal((await accept(invite.token)).status, 200);
+  assert.equal((await accept(invite.token, 'dealer-b')).status, 404);
+  assert.equal((await catalogue()).status, 200);
+
+  await srv.req('POST', `/v1/dealer/invites/${invite.id}/revoke${q}`);
+  assert.equal((await catalogue()).status, 403);
+  assert.equal((await accept(invite.token)).status, 410);
+});
+
+test('Expired invitation is rejected', () => {
+  const store = createDealerAccessStore();
+  const { token } = store.createInvite({
+    companyId: 'c', partyCode: 'D01', createdBy: 'owner', now: '2026-01-01T00:00:00Z',
+  });
+  assert.throws(
+    () => store.acceptInvite({ token, subject: 'd', now: '2026-01-09T00:00:00Z' }),
+    { code: 'INVITE_EXPIRED' },
+  );
+});
