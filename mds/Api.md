@@ -49,3 +49,10 @@ Use Idempotency-Key for every mutation. Require an expectedVersion for existing 
 | POST /posting-jobs/{id}/reconcile | expectedVersion, evidenceRef, decision | Verified, unresolved or approved retry. Preserve all attempts. |
 
 For growing lists add bounded cursor pagination ordered by stable key and bound to the original snapshot and filters. Before an export, recheck authorization and persist the exact filter and cutoff. Authorize again when downloading the result.
+
+## Dealer invitations
+
+- `POST /v1/dealer/invites?company=VYAPAAR-01` (`OWNER` or `ADMIN` only): Creates a pending dealer invite for `partyCode` (and optional `subject`). Returns `201` with `{ invite: { id, companyId, partyCode, subject, status, createdBy, createdAt, expiresAt, revokedAt, token } }`. The raw `token` is returned once and only its SHA-256 hash is stored.
+- `POST /v1/dealer/invites/accept` (authenticated user, no existing membership required; importer identity forbidden): Accepts `{ token }` for the authenticated `req.auth.subject`, creates/links the `DEALER` membership and `DEALER_BINDING`, and returns `200` with `{ binding: { companyId, subject, partyCode, active: true } }`.
+  - Same-user retry with the same `token` returns `200` idempotently.
+  - Errors: `404 NOT_FOUND` (unknown token or restricted to another subject), `410 INVITE_EXPIRED`, `410 INVITE_REVOKED`, `409 INVITE_USED` (already claimed by another user), `409 CONFLICT` (user already bound to a different party), `403 FORBIDDEN` (disabled user, non-dealer membership, or importer).

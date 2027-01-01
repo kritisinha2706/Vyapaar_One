@@ -88,3 +88,14 @@ No product ticket is complete merely because a specification or test case exists
 - **Skipped checks and exact reason:** Live browser E2E, Android emulator run, and PostgreSQL integration test were skipped (no `.env` PG credentials and no live API server started during this batch). `S06` (real Tally reader) remains blocked on office discovery and an isolated backup company.
 - **Decision or discrepancy discovered:** Fixed a spread-order bug in `createMemoryPilotRepo.recordRejectedBatch` where `issue.batchId: null` overwrote the assigned `batchId`.
 - **Next action and dependencies:** Now **5 of 12 tickets (`S01`–`S05`)** are implemented locally on synthetic data. Remaining tickets (`S06`–`S12`) require office discovery / Tally backup company, local PostgreSQL `.env` credentials, and owner-confirmed commercial policies in [Memory.md](Memory.md).
+
+### Session 2027-01-01 · Issue #11 (Dealer invitation acceptance — Flutter & API tests)
+
+- **Date and ticket:** 2027-01-01, GitHub issue #11 (`feature/invitation-acceptance`).
+- **Files changed:** `apps/mobile/lib/{api_client,state}.dart`, `apps/mobile/lib/screens/{denied_screen,team_screen}.dart`, `apps/mobile/test/{api_client_test,invite_acceptance_test}.dart`, `apps/api/test/dealer.http.test.js`, `mds/Api.md`, `mds/progress.md`.
+- **Commands run and actual results:**
+  - `npm test` in `apps/api`: `80` tests total — `77` passed, `0` failed, `3` skipped (PostgreSQL integration tests skipped because `TEST_DATABASE_URL` is unset). Includes new `full createApp` test verifying a user with no membership can call `POST /v1/dealer/invites/accept`.
+  - `flutter analyze --no-pub` in `apps/mobile`: `0` errors (pre-existing info-level lints only).
+  - `flutter test --no-pub` in `apps/mobile`: `38/38` tests passed (including `acceptDealerInvite` client test and `invite_acceptance_test.dart` covering signup-grants-no-access, invite acceptance + role refresh to `DEALER`, invalid/expired/revoked/used error messages, retry on `/v1/me` failure, and admin one-time invite copy in `TeamScreen`).
+- **Skipped checks and exact reason:** Live PostgreSQL integration tests in `apps/api` (`3` tests) were skipped because `TEST_DATABASE_URL` is not configured in this shell environment.
+- **Next action and dependencies:** Run `node --test apps/api/test/prisma.repos.integration.test.js` against a throwaway `TEST_DATABASE_URL` if not yet executed, then review and open PR from `feature/invitation-acceptance`.
