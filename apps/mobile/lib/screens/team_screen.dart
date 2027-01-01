@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../action_form_sheet.dart';
 import '../api_client.dart';
@@ -113,6 +114,107 @@ class TeamScreen extends ConsumerWidget {
         const SnackBar(content: Text('Membership saved')),
       );
     }
+  }
+
+  Future<void> _openInviteDealerSheet(
+    BuildContext context,
+    WidgetRef ref,
+    SessionState session,
+  ) async {
+    Map<String, dynamic>? createdInvite;
+    final saved = await showActionFormSheet(
+      context: context,
+      title: 'Invite dealer',
+      subtitle: 'Company: ${session.company}',
+      submitLabel: 'Create invite',
+      fields: const [
+        ActionField(
+          name: 'partyCode',
+          label: 'Dealer party code',
+          hint: 'e.g. D01',
+          uppercase: true,
+        ),
+        ActionField(
+          name: 'subject',
+          label: 'Restricted user subject (optional)',
+          hint: 'Leave blank for any signed-in dealer',
+          required: false,
+        ),
+      ],
+      onSubmit: (v) async {
+        final subject = (v['subject'] ?? '').trim();
+        final res = await _client(ref).createDealerInvite(
+          token: session.token,
+          company: session.company,
+          partyCode: v['partyCode'] ?? '',
+          subject: subject.isEmpty ? null : subject,
+        );
+        final rawInvite = res['invite'];
+        if (rawInvite is Map) {
+          createdInvite = Map<String, dynamic>.from(rawInvite);
+        }
+      },
+    );
+
+    if (!saved || createdInvite == null || !context.mounted) return;
+    final inviteToken = (createdInvite!['token'] ?? '').toString();
+    final partyCode = (createdInvite!['partyCode'] ?? '').toString();
+    if (inviteToken.isEmpty) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Dealer invite created'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Party: $partyCode'),
+            const SizedBox(height: 8),
+            const Text(
+              'This invite code is shown only once. Copy and share it with the dealer.',
+              style: TextStyle(fontSize: 13, color: AppTokens.muted),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTokens.surface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFD0D7DE)),
+              ),
+              child: SelectableText(
+                inviteToken,
+                key: const Key('created-invite-code'),
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            key: const Key('copy-invite-code-button'),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: inviteToken));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Invite code copied')),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded),
+            label: const Text('Copy code'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openEditSheet(
@@ -250,7 +352,18 @@ class TeamScreen extends ConsumerWidget {
     final canManage = session.role == 'OWNER' || session.role == 'ADMIN';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Team & Access')),
+      appBar: AppBar(
+        title: const Text('Team & Access'),
+        actions: [
+          if (canManage)
+            TextButton.icon(
+              key: const Key('invite-dealer-button'),
+              onPressed: () => _openInviteDealerSheet(context, ref, session),
+              icon: const Icon(Icons.mail_outline_rounded),
+              label: const Text('Invite dealer'),
+            ),
+        ],
+      ),
       floatingActionButton: canManage
           ? FloatingActionButton.extended(
               onPressed: () => _openGrantSheet(context, ref, session, scope),

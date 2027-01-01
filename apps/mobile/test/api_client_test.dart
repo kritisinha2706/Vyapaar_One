@@ -567,6 +567,16 @@ void main() {
     );
     expect(adapter.lastRequest?.path, '/v1/dealer/invites/inv-1/revoke');
 
+    await client.acceptDealerInvite(
+      token: 'dealer-user-jwt',
+      inviteToken: 'invite-secret-code',
+    );
+    expect(adapter.lastRequest?.method, 'POST');
+    expect(adapter.lastRequest?.path, '/v1/dealer/invites/accept');
+    expect(adapter.lastRequest?.headers['Authorization'], 'Bearer dealer-user-jwt');
+    expect(adapter.lastRequest?.data, {'token': 'invite-secret-code'});
+    expect(adapter.lastRequest?.headers['Idempotency-Key'], isNull);
+
     await client.assignSalesToDealer(
       token: 't',
       company: 'VYAPAAR-01',
