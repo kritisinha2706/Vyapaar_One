@@ -356,6 +356,11 @@ abstract interface class VyapaarApiClient implements PilotApiClient {
     String? idempotencyKey,
   });
 
+  Future<Map<String, dynamic>> acceptDealerInvite({
+    required String token,
+    required String inviteToken,
+  });
+
   Future<Map<String, dynamic>> revokeDealerInvite({
     required String token,
     required String company,
@@ -1436,6 +1441,23 @@ class DioPilotApiClient implements VyapaarApiClient {
       },
       idempotencyKey: idempotencyKey,
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptDealerInvite({
+    required String token,
+    required String inviteToken,
+  }) async {
+    try {
+      final response = await _dio.post<dynamic>(
+        '/v1/dealer/invites/accept',
+        data: {'token': inviteToken},
+        options: Options(headers: _authHeaders(token)),
+      );
+      return _parseJsonObject(response.data);
+    } on DioException catch (err) {
+      throw _mapDioError(err);
+    }
   }
 
   @override

@@ -107,3 +107,48 @@ describe('loadConfig', () => {
     }
   });
 });
+
+const verified = {
+  APP_ENV: 'production',
+  DATABASE_URL: 'postgresql://user:secret@db/prod',
+  AUTH_MODE: 'verified',
+  STALE_AFTER_SECONDS: '900',
+  NEON_AUTH_BASE_URL: 'https://auth.example.test/neondb/auth',
+  NEON_AUTH_JWKS_URL: 'https://auth.example.test/neondb/auth/.well-known/jwks.json'
+};
+
+describe('loadConfig verified auth', () => {
+  it('accepts a complete configuration', () => {
+    const cfg = loadConfig(verified);
+    assert.equal(cfg.neonAuthBaseUrl, verified.NEON_AUTH_BASE_URL);
+    assert.equal(cfg.neonAuthJwksUrl, verified.NEON_AUTH_JWKS_URL);
+  });
+
+  it('allows http://localhost outside production only', () => {
+    const local = {
+      ...verified,
+      NEON_AUTH_BASE_URL: 'http://localhost:4000/auth',
+      NEON_AUTH_JWKS_URL: 'http://localhost:4000/auth/jwks'
+    };
+    loadConfig({ ...local, APP_ENV: 'test' });
+    assert.throws(() => loadConfig(local), /must use https/);
+  });
+
+  for (const name of ['NEON_AUTH_BASE_URL', 'NEON_AUTH_JWKS_URL']) {
+    it(`rejects missing or invalid ${name} without leaking its value`, () => {
+      const bad = [
+        '',
+        'not-a-url-s3cret',
+        'http://auth.example.test/s3cret',
+        'https://user:s3cret@auth.example.test',
+        'https://auth.example.test/#s3cret'
+      ];
+      for (const value of bad) {
+        assert.throws(
+          () => loadConfig({ ...verified, [name]: value }),
+          (err) => err.message.includes(name) && !err.message.includes('s3cret')
+        );
+      }
+    });
+  }
+});

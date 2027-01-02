@@ -11,12 +11,6 @@ import { createApp } from './app.js';
 import { createNeonTokenVerifier } from './middleware/neonTokenVerifier.js';
 
 const config = loadConfig(process.env);
-if (config.authMode === 'verified' && !config.neonAuthJwksUrl) {
-  throw new Error('NEON_AUTH_JWKS_URL is required when AUTH_MODE=verified.');
-}
-if (config.authMode === 'verified' && !config.neonAuthBaseUrl) {
-  throw new Error('NEON_AUTH_BASE_URL is required when AUTH_MODE=verified.');
-}
 const pool = createPool(config.databaseUrl);
 const prisma = createPrismaClient(config.databaseUrl);
 const identityRepo = createPgIdentityRepo(pool);
@@ -27,10 +21,10 @@ const dealerStore = createPgDealerStore(prisma);
 const membershipRepo = createPgMembershipRepo(prisma);
 
 const tokenVerifier =
-  config.authMode === 'verified' && config.neonAuthJwksUrl
+  config.authMode === 'verified'
     ? createNeonTokenVerifier({
         jwksUrl: config.neonAuthJwksUrl,
-        issuer: config.neonAuthBaseUrl || undefined
+        issuer: config.neonAuthBaseUrl
       })
     : undefined;
 

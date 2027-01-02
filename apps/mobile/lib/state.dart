@@ -160,6 +160,16 @@ final neonAuthClientProvider = Provider<NeonAuthClient>((ref) {
   return DioNeonAuthClient();
 });
 
+typedef RoleResolver = Future<String> Function({
+  required String baseUrl,
+  required String token,
+  required String company,
+});
+
+final roleResolverProvider = Provider<RoleResolver>((ref) {
+  return _resolveRoleFromBackend;
+});
+
 VyapaarApiClient _requireVyapaarClient(Ref ref) {
   final client = ref.watch(pilotApiClientProvider);
   if (client is VyapaarApiClient) return client;
@@ -194,7 +204,7 @@ class SessionNotifier extends Notifier<SessionState?> {
   Future<void> _establishNeonSession(NeonAuthSession s) async {
     final op = ++_authOpCounter;
     final company = state?.company ?? fixtureCompanies.first;
-    final role = await _resolveRoleFromBackend(
+    final role = await ref.read(roleResolverProvider)(
       baseUrl: ref.read(apiBaseUrlProvider),
       token: s.token,
       company: company,
@@ -210,6 +220,31 @@ class SessionNotifier extends Notifier<SessionState?> {
       authCookie: s.cookie,
       isNeonAuth: true,
     );
+  }
+
+  Future<void> acceptDealerInvite(String code) async {
+    final current = state;
+    if (current == null) {
+      throw const PilotApiException(
+        code: 'UNAUTHENTICATED',
+        message: 'Please sign in first.',
+      );
+    }
+    final op = ++_authOpCounter;
+    final client = _requireVyapaarClient(ref);
+    await client.acceptDealerInvite(
+      token: current.token,
+      inviteToken: code.trim(),
+    );
+    if (op != _authOpCounter) return;
+    final role = await ref.read(roleResolverProvider)(
+      baseUrl: ref.read(apiBaseUrlProvider),
+      token: current.token,
+      company: current.company,
+    );
+    if (op != _authOpCounter) return;
+    _epochCounter += 1;
+    state = current.copyWith(role: role, epoch: _epochCounter);
   }
 
   Future<void> signInWithEmail({
@@ -246,7 +281,7 @@ class SessionNotifier extends Notifier<SessionState?> {
       state = current.copyWith(company: company, epoch: _epochCounter);
       return;
     }
-    final role = await _resolveRoleFromBackend(
+    final role = await ref.read(roleResolverProvider)(
       baseUrl: ref.read(apiBaseUrlProvider),
       token: current.token,
       company: company,

@@ -14,6 +14,28 @@ function parsePositiveInt(raw, name, { min = 1, max = Number.MAX_SAFE_INTEGER } 
   return value;
 }
 
+// Error messages name the variable only: the value may contain credentials.
+function requireAuthUrl(raw, name, appEnv) {
+  if (raw.length === 0) {
+    throw new Error(`Invalid ${name}: required when AUTH_MODE=verified.`);
+  }
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`Invalid ${name}: must be an absolute https URL.`);
+  }
+  const localHttp = appEnv !== 'production'
+    && url.protocol === 'http:'
+    && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !localHttp) {
+    throw new Error(`Invalid ${name}: must use https.`);
+  }
+  if (url.username || url.password || url.hash) {
+    throw new Error(`Invalid ${name}: must not contain credentials or a fragment.`);
+  }
+}
+
 export function loadConfig(env = process.env) {
   const appEnv = String(env.APP_ENV ?? 'development').trim();
   if (!APP_ENVS.has(appEnv)) {
@@ -63,6 +85,11 @@ export function loadConfig(env = process.env) {
 
   const neonAuthBaseUrl = String(env.NEON_AUTH_BASE_URL ?? '').trim();
   const neonAuthJwksUrl = String(env.NEON_AUTH_JWKS_URL ?? '').trim();
+
+  if (authMode === 'verified') {
+    requireAuthUrl(neonAuthBaseUrl, 'NEON_AUTH_BASE_URL', appEnv);
+    requireAuthUrl(neonAuthJwksUrl, 'NEON_AUTH_JWKS_URL', appEnv);
+  }
 
   return Object.freeze({
     appEnv,

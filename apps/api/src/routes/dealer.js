@@ -8,6 +8,7 @@ import {
   requireText,
 } from '../services/validation.js';
 import { createOrdersService } from '../services/ordersService.js';
+import { INVITE_TTL_MS, hashInviteToken, newInviteToken } from '../services/inviteToken.js';
 
 const ADMIN_ROLES = new Set(['OWNER', 'ADMIN']);
 
@@ -42,7 +43,10 @@ export function createDealerAccessStore() {
 
     createInvite({ companyId, partyCode, subject = null, createdBy, now }) {
       const id = nextId('inv');
+      const token = newInviteToken();
       const invite = {
+        tokenHash: hashInviteToken(token),
+        expiresAt: new Date(Date.parse(now) + INVITE_TTL_MS).toISOString(),
         id,
         companyId,
         partyCode,
@@ -54,7 +58,34 @@ export function createDealerAccessStore() {
         revokedAt: null,
       };
       invites.set(id, invite);
-      return { ...invite };
+      const { tokenHash, ...publicInvite } = invite;
+      return { ...publicInvite, token };
+    },
+
+    acceptInvite({ token, subject, now }) {
+      const tokenHash = hashInviteToken(token);
+      const inv = [...invites.values()].find((i) => i.tokenHash === tokenHash);
+      if (!inv || (inv.subject && inv.subject !== subject)) {
+        throw new AppError(404, 'NOT_FOUND', 'Invalid invitation.');
+      }
+      if (inv.status === 'REVOKED') throw new AppError(410, 'INVITE_REVOKED', 'Invitation revoked.');
+      const { companyId, partyCode } = inv;
+      const key = bindingKey(companyId, subject);
+      const current = dealerBindings.get(key);
+      const result = { companyId, subject, partyCode, active: true };
+      if (inv.status === 'ACTIVE') {
+        if (inv.subject === subject && current?.active && current.partyCode === partyCode) return result;
+        throw new AppError(409, 'INVITE_USED', 'Invitation already used.');
+      }
+      if (Date.parse(inv.expiresAt) <= Date.parse(now)) {
+        throw new AppError(410, 'INVITE_EXPIRED', 'Invitation expired.');
+      }
+      if (current?.active && current.partyCode !== partyCode) {
+        throw new AppError(409, 'CONFLICT', 'Account is already linked to another party.');
+      }
+      dealerBindings.set(key, { ...result, inviteId: inv.id });
+      invites.set(inv.id, { ...inv, subject, status: 'ACTIVE' });
+      return result;
     },
 
     // Helper for tests/dev flows to activate a dealer subject against a company & party.
@@ -92,7 +123,8 @@ export function createDealerAccessStore() {
           dealerBindings.set(k, { ...b, active: false });
         }
       }
-      return { ...updated };
+      const { tokenHash, ...publicInvite } = updated;
+      return publicInvite;
     },
 
     assignSales({ companyId, subject, partyCode, assignedBy, now }) {
@@ -254,6 +286,23 @@ export function createDealerRouter({
         now: nowIso(),
       });
       res.status(201).json({ invite });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // No resolveActor here: a newly invited dealer has no membership yet.
+  router.post('/invites/accept', async (req, res, next) => {
+    try {
+      if (req.auth?.isImporter) {
+        throw new AppError(403, 'FORBIDDEN', 'Importer identity cannot access dealer endpoints.');
+      }
+      const binding = await dealerStore.acceptInvite({
+        token: requireText(req.body?.token, 'token'),
+        subject: req.auth.subject,
+        now: nowIso(),
+      });
+      res.status(200).json({ binding });
     } catch (err) {
       next(err);
     }

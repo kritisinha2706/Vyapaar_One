@@ -4,6 +4,8 @@ import express from 'express';
 import { requestIdMiddleware } from '../src/middleware/requestId.js';
 import { createAuthMiddleware } from '../src/middleware/auth.js';
 import { AppError, errorHandler } from '../src/middleware/errorHandler.js';
+import { createApp } from '../src/app.js';
+import { createMemoryPilotRepo } from '../src/repositories/pilotRepo.js';
 import { createMemoryOpsRepo } from '../src/repositories/opsRepo.js';
 import { createOrdersService } from '../src/services/ordersService.js';
 import {
@@ -450,4 +452,106 @@ test('Repeat order compares rates numerically across decimal scales', async (t) 
   assert.equal(repeat.status, 200);
   assert.equal(repeat.body.requiresConfirmation, false);
   assert.deepEqual(repeat.body.changedLines, []);
+});
+
+test('Invite acceptance: access only after accept, safe retry, single use, revocation', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const q = '?company=VYAPAAR-01';
+  const catalogue = () => srv.req('GET', `/v1/dealer/catalogue${q}`, { token: 'dealer-a' });
+  const accept = (token, as = 'dealer-a') =>
+    srv.req('POST', '/v1/dealer/invites/accept', { token: as, body: { token } });
+  const create = async () =>
+    (await srv.req('POST', `/v1/dealer/invites${q}`, { body: { partyCode: 'D01' } })).body.invite;
+
+  const invite = await create();
+  assert.equal((await catalogue()).status, 403);
+  assert.equal((await accept('wrong-token')).status, 404);
+  assert.equal((await accept(invite.token)).status, 200);
+  assert.equal((await accept(invite.token)).status, 200);
+  assert.equal((await accept(invite.token, 'dealer-b')).status, 404);
+  assert.equal((await catalogue()).status, 200);
+
+  await srv.req('POST', `/v1/dealer/invites/${invite.id}/revoke${q}`);
+  assert.equal((await catalogue()).status, 403);
+  assert.equal((await accept(invite.token)).status, 410);
+});
+
+test('Expired invitation is rejected', () => {
+  const store = createDealerAccessStore();
+  const { token } = store.createInvite({
+    companyId: 'c', partyCode: 'D01', createdBy: 'owner', now: '2026-01-01T00:00:00Z',
+  });
+  assert.throws(
+    () => store.acceptInvite({ token, subject: 'd', now: '2026-01-09T00:00:00Z' }),
+    { code: 'INVITE_EXPIRED' },
+  );
+});
+
+test('full createApp: user with no membership can call POST /v1/dealer/invites/accept', async (t) => {
+  const identityRepo = createTestIdentityRepo();
+  const opsRepo = createMemoryOpsRepo();
+  const dealerStore = createDealerAccessStore();
+  const app = createApp({
+    config: {
+      appEnv: 'test',
+      authMode: 'verified',
+      importMode: 'disabled',
+      postingEnabled: false,
+      staleAfterSeconds: 900,
+    },
+    identityRepo,
+    pilotRepo: createMemoryPilotRepo(),
+    opsRepo,
+    dealerStore,
+    tokenVerifier: async (token) => ({ subject: token }),
+  });
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const req = async (method, path, { token, body } = {}) => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+
+  // Owner creates an invite for D01
+  const created = await req('POST', '/v1/dealer/invites?company=VYAPAAR-01', {
+    token: 'owner-a',
+    body: { partyCode: 'D01' },
+  });
+  assert.equal(created.status, 201);
+
+  // User with NO membership in identityRepo cannot access dealer routes before accept
+  const before = await req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', {
+    token: 'new-signup-user',
+  });
+  assert.equal(before.status, 403);
+
+  // Same user with NO membership can call POST /v1/dealer/invites/accept
+  const accepted = await req('POST', '/v1/dealer/invites/accept', {
+    token: 'new-signup-user',
+    body: { token: created.body.invite.token },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.body.binding.partyCode, 'D01');
+  assert.equal(accepted.body.binding.active, true);
+
+  // After accepting, dealer catalogue access works
+  const after = await req('GET', '/v1/dealer/catalogue?company=VYAPAAR-01', {
+    token: 'new-signup-user',
+  });
+  assert.equal(after.status, 200);
 });
