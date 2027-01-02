@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createPurchaseOrder,
@@ -6,7 +6,16 @@ import {
   recordOpeningStock,
   runRebuildCheck,
 } from '../opsApi.js';
-import { StatePanel, renderApiFailure } from '../components/StatePanel.jsx';
+import { renderApiFailure } from '../components/StatePanel.jsx';
+import { PageHeader } from '../components/ui/PageHeader.jsx';
+import { BentoGrid, ChartCard, MetricCard } from '../components/ui/BentoCard.jsx';
+import { FilterBar, FormField } from '../components/ui/FormControls.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Icon } from '../components/ui/BrandMark.jsx';
+import { DataTable } from '../components/ui/DataTable.jsx';
+import { StatusBadge } from '../components/ui/StatusBadge.jsx';
+import { Toast } from '../components/ui/Overlays.jsx';
+import { EmptyState, SkeletonLoader } from '../components/ui/FeedbackStates.jsx';
 
 export function InventoryView({ actor, token, company }) {
   const queryClient = useQueryClient();
@@ -44,7 +53,10 @@ export function InventoryView({ actor, token, company }) {
   const rebuildMutation = useMutation({
     mutationFn: () => runRebuildCheck({ token, company }),
     onSuccess: (data) => {
-      const ok = data?.ok ?? data?.matched ?? (Array.isArray(data?.mismatches) ? data.mismatches.length === 0 : false);
+      const ok =
+        data?.ok ??
+        data?.matched ??
+        (Array.isArray(data?.mismatches) ? data.mismatches.length === 0 : false);
       setRebuildResult({ ok, data });
     },
     onError: (err) => {
@@ -80,7 +92,8 @@ export function InventoryView({ actor, token, company }) {
   const poMutation = useMutation({
     mutationFn: (payload) => createPurchaseOrder({ token, company, payload }),
     onSuccess: (data, vars) => {
-      const poNumber = data?.purchaseOrder?.id || data?.number || data?.po?.number || data?.id || 'created';
+      const poNumber =
+        data?.purchaseOrder?.id || data?.number || data?.po?.number || data?.id || 'created';
       setFeedback({
         tone: 'success',
         title: 'Purchase order created',
@@ -142,296 +155,373 @@ export function InventoryView({ actor, token, company }) {
         ? rawRows.balances
         : [];
 
+  const stats = useMemo(() => {
+    const godowns = new Set();
+    let reservedPositions = 0;
+    let damagedPositions = 0;
+    let poPendingPositions = 0;
+    for (const r of items) {
+      const g = r.godown ?? r.godownCode ?? r.yard;
+      if (g) godowns.add(g);
+      if (Number(r.reserved ?? r.reservedQty ?? 0) > 0) reservedPositions += 1;
+      if (Number(r.damaged ?? r.damagedQty ?? 0) > 0) damagedPositions += 1;
+      if (Number(r.poPending ?? 0) > 0) poPendingPositions += 1;
+    }
+    return {
+      godowns: godowns.size,
+      reservedPositions,
+      damagedPositions,
+      poPendingPositions,
+    };
+  }, [items]);
+
+  const columns = [
+    {
+      key: 'godown',
+      label: 'Godown',
+      render: (row) => <strong>{row.godown ?? row.godownCode ?? row.yard ?? '—'}</strong>,
+    },
+    {
+      key: 'sku',
+      label: 'SKU',
+      render: (row) => (
+        <code className="px-sm py-0.5 rounded-sm bg-light-surface-secondary dark:bg-dark-surface-elevated font-mono text-mono-sm">
+          {row.sku ?? row.skuCode ?? '—'}
+        </code>
+      ),
+    },
+    {
+      key: 'sellable',
+      label: 'Sellable',
+      align: 'right',
+      render: (row) => row.sellable ?? row.physical ?? row.physicalQty ?? '0',
+    },
+    {
+      key: 'damaged',
+      label: 'Damaged',
+      align: 'right',
+      render: (row) => {
+        const val = row.damaged ?? row.damagedQty ?? '0';
+        return Number(val) > 0 ? (
+          <span className="text-danger font-semibold">{val}</span>
+        ) : (
+          <span className="text-light-text-secondary dark:text-dark-text-secondary">{val}</span>
+        );
+      },
+    },
+    {
+      key: 'reserved',
+      label: 'Reserved',
+      align: 'right',
+      render: (row) => row.reserved ?? row.reservedQty ?? '0',
+    },
+    {
+      key: 'available',
+      label: 'Available',
+      align: 'right',
+      render: (row) => (
+        <strong className="text-primary-emerald dark:text-accent-lime font-headline">
+          {row.available ?? row.availableQty ?? '0'}
+        </strong>
+      ),
+    },
+    {
+      key: 'inTransit',
+      label: 'In transit',
+      align: 'right',
+      render: (row) => row.inTransit ?? '0',
+    },
+    {
+      key: 'poPending',
+      label: 'PO pending',
+      align: 'right',
+      render: (row) => row.poPending ?? '0',
+    },
+  ];
+
   return (
-    <>
-      <div className="page-header">
-        <div>
-          <h1>Inventory</h1>
-          <p className="page-subtitle">
+    <div className="flex flex-col gap-xl">
+      <PageHeader
+        title="Inventory & Warehouse Operations"
+        subtitle={
+          <>
             Operational ledger balances by godown and SKU · <strong>{company}</strong>
-          </p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {balancesQuery.isFetching && !balancesQuery.isPending && (
-            <span className="badge badge-primary">Refreshing…</span>
-          )}
-          <button
-            type="button"
-            className="btn"
+          </>
+        }
+        badge={
+          balancesQuery.isFetching && !balancesQuery.isPending ? (
+            <StatusBadge tone="primary">Refreshing…</StatusBadge>
+          ) : null
+        }
+        actions={
+          <Button
+            variant="secondary"
             disabled={rebuildMutation.isPending}
             onClick={() => {
               setRebuildResult(null);
               rebuildMutation.mutate();
             }}
           >
-            {rebuildMutation.isPending ? 'Verifying…' : 'Verify ledger rebuild'}
-          </button>
-        </div>
-      </div>
+            <Icon name="fact_check" className="text-title-md" />
+            <span>{rebuildMutation.isPending ? 'Verifying…' : 'Verify ledger rebuild'}</span>
+          </Button>
+        }
+      />
 
       {rebuildResult && (
-        <div
-          className={`detail-panel${rebuildResult.ok ? ' detail-panel-ok' : ''}`}
-          role={rebuildResult.ok ? 'status' : 'alert'}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <h3>
-              {rebuildResult.ok
-                ? 'Ledger rebuild check passed'
-                : rebuildResult.error
-                  ? `Ledger rebuild check failed (${rebuildResult.error.code})`
-                  : 'Ledger rebuild mismatch detected'}
-            </h3>
-            <span className={`badge badge-${rebuildResult.ok ? 'success' : 'error'}`}>
-              {rebuildResult.ok ? 'Match' : 'Mismatch'}
-            </span>
-          </div>
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-            {rebuildResult.error
+        <Toast
+          tone={rebuildResult.ok ? 'success' : 'error'}
+          title={
+            rebuildResult.ok
+              ? 'Ledger rebuild check passed'
+              : rebuildResult.error
+                ? `Ledger rebuild check failed (${rebuildResult.error.code})`
+                : 'Ledger rebuild mismatch detected'
+          }
+          message={
+            rebuildResult.error
               ? rebuildResult.error.message
               : rebuildResult.ok
                 ? `All operational balances match the rebuilt ledger (${rebuildResult.data?.checked ?? items.length} positions checked).`
-                : `${rebuildResult.data?.mismatches?.length ?? 0} mismatch(es) found between stored balances and ledger rebuild.`}
-          </p>
-        </div>
+                : `${rebuildResult.data?.mismatches?.length ?? 0} mismatch(es) found between stored balances and ledger rebuild.`
+          }
+          onDismiss={() => setRebuildResult(null)}
+        />
       )}
 
       {feedback && (
-        <div
-          className={`detail-panel${feedback.tone === 'success' ? ' detail-panel-ok' : ''}`}
-          role={feedback.tone === 'success' ? 'status' : 'alert'}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <h3>{feedback.title}</h3>
-            <button type="button" className="btn" onClick={() => setFeedback(null)}>
-              Dismiss
-            </button>
-          </div>
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>{feedback.message}</p>
-        </div>
+        <Toast
+          tone={feedback.tone}
+          title={feedback.title}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
-      <form className="card filter-bar" onSubmit={applyFilters}>
-        <label className="filter-group">
-          <span>Godown</span>
-          <input
-            className="input"
-            type="text"
-            placeholder="e.g. A"
-            value={godownInput}
-            onChange={(e) => setGodownInput(e.target.value)}
+      {!balancesQuery.isPending && !balancesQuery.isError && (
+        <BentoGrid>
+          <MetricCard
+            variant="hero"
+            colSpan="col-span-12 lg:col-span-4"
+            label="Operational Positions"
+            value={`${items.length} SKUs`}
+            subtext={`Across ${stats.godowns} active godown(s)`}
+            icon="warehouse"
           />
-        </label>
-        <label className="filter-group">
-          <span>SKU</span>
-          <input
-            className="input"
-            type="text"
-            placeholder="e.g. T12"
-            value={skuInput}
-            onChange={(e) => setSkuInput(e.target.value)}
+          <MetricCard
+            colSpan="col-span-6 lg:col-span-2"
+            label="Reserved Lines"
+            value={String(stats.reservedPositions)}
+            subtext="Allocated to orders"
+            icon="lock_clock"
           />
-        </label>
-        <button type="submit" className="btn btn-primary">
-          Apply filters
-        </button>
+          <MetricCard
+            colSpan="col-span-6 lg:col-span-3"
+            label="PO Pending Lines"
+            value={String(stats.poPendingPositions)}
+            subtext="Inbound supplier stock"
+            icon="receipt_long"
+          />
+          <MetricCard
+            colSpan="col-span-12 lg:col-span-3"
+            label="Damaged Positions"
+            value={String(stats.damagedPositions)}
+            subtext="Quarantined / non-sellable"
+            icon="report_problem"
+          />
+        </BentoGrid>
+      )}
+
+      <FilterBar onSubmit={applyFilters}>
+        <FormField
+          label="Godown"
+          className="flex-1 min-w-[150px]"
+          inputProps={{
+            type: 'text',
+            placeholder: 'e.g. A',
+            value: godownInput,
+            onChange: (e) => setGodownInput(e.target.value),
+          }}
+        />
+        <FormField
+          label="SKU"
+          className="flex-1 min-w-[150px]"
+          inputProps={{
+            type: 'text',
+            placeholder: 'e.g. T12',
+            value: skuInput,
+            onChange: (e) => setSkuInput(e.target.value),
+          }}
+        />
+        <Button type="submit" variant="primary">
+          <Icon name="filter_list" className="text-title-md" />
+          <span>Apply filters</span>
+        </Button>
         {(godown || sku) && (
-          <button type="button" className="btn" onClick={clearFilters}>
+          <Button type="button" variant="secondary" onClick={clearFilters}>
             Clear
-          </button>
+          </Button>
         )}
-      </form>
+      </FilterBar>
 
       {balancesQuery.isPending ? (
-        <StatePanel
-          title="Loading inventory balances..."
-          message={`Fetching operational balances for ${company}.`}
-        />
+        <SkeletonLoader rows={5} />
       ) : balancesQuery.isError ? (
         renderApiFailure(balancesQuery.error, {
           fallbackTitle: 'Could not load inventory balances',
           onRetry: () => balancesQuery.refetch(),
         })
-      ) : items.length === 0 ? (
-        <StatePanel
-          title="No operational balances"
-          message="Record opening stock below or adjust your godown/SKU filters."
-        />
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Godown</th>
-                <th>SKU</th>
-                <th className="num-col">Sellable</th>
-                <th className="num-col">Damaged</th>
-                <th className="num-col">Reserved</th>
-                <th className="num-col">Available</th>
-                <th className="num-col">In transit</th>
-                <th className="num-col">PO pending</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row, idx) => {
-                const rowGodown = row.godown ?? row.godownCode ?? row.yard ?? '—';
-                const rowSku = row.sku ?? row.skuCode ?? '—';
-                const sellable = row.sellable ?? row.physical ?? row.physicalQty ?? '0';
-                const damaged = row.damaged ?? row.damagedQty ?? '0';
-                const reserved = row.reserved ?? row.reservedQty ?? '0';
-                const available = row.available ?? row.availableQty ?? '0';
-                const inTransit = row.inTransit ?? '0';
-                const poPending = row.poPending ?? '0';
-                return (
-                  <tr key={`${rowGodown}-${rowSku}-${idx}`}>
-                    <td><strong>{rowGodown}</strong></td>
-                    <td><code>{rowSku}</code></td>
-                    <td className="num-col tabular">{sellable}</td>
-                    <td className="num-col tabular">{damaged}</td>
-                    <td className="num-col tabular">{reserved}</td>
-                    <td className="num-col tabular"><strong>{available}</strong></td>
-                    <td className="num-col tabular">{inTransit}</td>
-                    <td className="num-col tabular">{poPending}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={columns}
+          rows={items}
+          rowKey={(row, idx) =>
+            `${row.godown ?? row.godownCode ?? row.yard ?? 'g'}-${row.sku ?? row.skuCode ?? 's'}-${idx}`
+          }
+          emptyState={
+            <EmptyState
+              icon="warehouse"
+              title="No operational balances"
+              message="Record opening stock below or adjust your godown/SKU filters."
+            />
+          }
+        />
       )}
 
-      <div className="kpi-grid">
-        <form className="card" onSubmit={handleOpeningSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Record opening stock</h2>
-            <p className="page-subtitle">Seed an initial physical balance in the operational ledger.</p>
-          </div>
-          <div className="filter-bar">
-            <label className="filter-group" style={{ flex: 1, minWidth: 110 }}>
-              <span>Godown</span>
-              <input
-                className="input"
+      <BentoGrid>
+        <ChartCard
+          colSpan="col-span-12 lg:col-span-6"
+          title="Record opening stock"
+          subtitle="Seed an initial physical balance in the operational ledger."
+          icon="add_box"
+        >
+          <form onSubmit={handleOpeningSubmit} className="flex flex-col gap-md">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-md">
+              <FormField
+                label="Godown"
                 required
-                placeholder="A"
-                value={opening.godown}
-                onChange={(e) => setOpening((s) => ({ ...s, godown: e.target.value }))}
+                inputProps={{
+                  placeholder: 'A',
+                  value: opening.godown,
+                  onChange: (e) => setOpening((s) => ({ ...s, godown: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ flex: 1, minWidth: 110 }}>
-              <span>SKU</span>
-              <input
-                className="input"
+              <FormField
+                label="SKU"
                 required
-                placeholder="T12"
-                value={opening.sku}
-                onChange={(e) => setOpening((s) => ({ ...s, sku: e.target.value }))}
+                inputProps={{
+                  placeholder: 'T12',
+                  value: opening.sku,
+                  onChange: (e) => setOpening((s) => ({ ...s, sku: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ width: 96 }}>
-              <span>Qty</span>
-              <input
-                className="input tabular"
+              <FormField
+                label="Qty"
                 required
-                type="number"
-                step="any"
-                min="0.000001"
-                placeholder="100"
-                value={opening.qty}
-                onChange={(e) => setOpening((s) => ({ ...s, qty: e.target.value }))}
+                inputProps={{
+                  type: 'number',
+                  step: 'any',
+                  min: '0.000001',
+                  placeholder: '100',
+                  className: 'tabular-nums',
+                  value: opening.qty,
+                  onChange: (e) => setOpening((s) => ({ ...s, qty: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ width: 76 }}>
-              <span>Unit</span>
-              <input
-                className="input"
-                placeholder="MT"
-                value={opening.unit}
-                onChange={(e) => setOpening((s) => ({ ...s, unit: e.target.value }))}
+              <FormField
+                label="Unit"
+                inputProps={{
+                  placeholder: 'MT',
+                  value: opening.unit,
+                  onChange: (e) => setOpening((s) => ({ ...s, unit: e.target.value })),
+                }}
               />
-            </label>
-          </div>
-          <div className="filter-bar">
-            <label className="filter-group" style={{ flex: 1 }}>
-              <span>Note (optional)</span>
-              <input
-                className="input"
-                placeholder="Initial yard count"
-                value={opening.note}
-                onChange={(e) => setOpening((s) => ({ ...s, note: e.target.value }))}
+            </div>
+            <div className="flex flex-wrap items-end gap-md">
+              <FormField
+                label="Note (optional)"
+                className="flex-1 min-w-[180px]"
+                inputProps={{
+                  placeholder: 'Initial yard count',
+                  value: opening.note,
+                  onChange: (e) => setOpening((s) => ({ ...s, note: e.target.value })),
+                }}
               />
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={openingMutation.isPending}>
-              {openingMutation.isPending ? 'Saving…' : 'Record stock'}
-            </button>
-          </div>
-        </form>
+              <Button type="submit" variant="primary" disabled={openingMutation.isPending}>
+                <Icon name="save" className="text-title-md" />
+                <span>{openingMutation.isPending ? 'Saving…' : 'Record stock'}</span>
+              </Button>
+            </div>
+          </form>
+        </ChartCard>
 
-        <form className="card" onSubmit={handlePoSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Create purchase order</h2>
-            <p className="page-subtitle">Draft an inbound supplier PO to receive stock against.</p>
-          </div>
-          <div className="filter-bar">
-            <label className="filter-group" style={{ flex: 1, minWidth: 140 }}>
-              <span>Supplier</span>
-              <input
-                className="input"
+        <ChartCard
+          colSpan="col-span-12 lg:col-span-6"
+          title="Create purchase order"
+          subtitle="Draft an inbound supplier PO to receive stock against."
+          icon="receipt_long"
+        >
+          <form onSubmit={handlePoSubmit} className="flex flex-col gap-md">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+              <FormField
+                label="Supplier"
                 required
-                placeholder="SUP-01"
-                value={po.supplier}
-                onChange={(e) => setPo((s) => ({ ...s, supplier: e.target.value }))}
+                inputProps={{
+                  placeholder: 'SUP-01',
+                  value: po.supplier,
+                  onChange: (e) => setPo((s) => ({ ...s, supplier: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ width: 96 }}>
-              <span>Godown</span>
-              <input
-                className="input"
+              <FormField
+                label="Godown"
                 required
-                placeholder="A"
-                value={po.godown}
-                onChange={(e) => setPo((s) => ({ ...s, godown: e.target.value }))}
+                inputProps={{
+                  placeholder: 'A',
+                  value: po.godown,
+                  onChange: (e) => setPo((s) => ({ ...s, godown: e.target.value })),
+                }}
               />
-            </label>
-          </div>
-          <div className="filter-bar">
-            <label className="filter-group" style={{ flex: 1, minWidth: 110 }}>
-              <span>SKU</span>
-              <input
-                className="input"
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-md items-end">
+              <FormField
+                label="SKU"
                 required
-                placeholder="T12"
-                value={po.sku}
-                onChange={(e) => setPo((s) => ({ ...s, sku: e.target.value }))}
+                className="col-span-2 sm:col-span-1"
+                inputProps={{
+                  placeholder: 'T12',
+                  value: po.sku,
+                  onChange: (e) => setPo((s) => ({ ...s, sku: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ width: 96 }}>
-              <span>Qty</span>
-              <input
-                className="input tabular"
+              <FormField
+                label="Qty"
                 required
-                type="number"
-                step="any"
-                min="0.000001"
-                placeholder="50"
-                value={po.qty}
-                onChange={(e) => setPo((s) => ({ ...s, qty: e.target.value }))}
+                inputProps={{
+                  type: 'number',
+                  step: 'any',
+                  min: '0.000001',
+                  placeholder: '50',
+                  className: 'tabular-nums',
+                  value: po.qty,
+                  onChange: (e) => setPo((s) => ({ ...s, qty: e.target.value })),
+                }}
               />
-            </label>
-            <label className="filter-group" style={{ width: 76 }}>
-              <span>Unit</span>
-              <input
-                className="input"
-                placeholder="MT"
-                value={po.unit}
-                onChange={(e) => setPo((s) => ({ ...s, unit: e.target.value }))}
+              <FormField
+                label="Unit"
+                inputProps={{
+                  placeholder: 'MT',
+                  value: po.unit,
+                  onChange: (e) => setPo((s) => ({ ...s, unit: e.target.value })),
+                }}
               />
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={poMutation.isPending}>
-              {poMutation.isPending ? 'Creating…' : 'Create PO'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </>
+              <Button type="submit" variant="primary" disabled={poMutation.isPending}>
+                <Icon name="add_shopping_cart" className="text-title-md" />
+                <span>{poMutation.isPending ? 'Creating…' : 'Create PO'}</span>
+              </Button>
+            </div>
+          </form>
+        </ChartCard>
+      </BentoGrid>
+    </div>
   );
 }

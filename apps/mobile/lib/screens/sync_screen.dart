@@ -25,6 +25,7 @@ class SyncScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Sync status')),
       body: SafeArea(
         child: RefreshIndicator(
+          color: AppTokens.primaryEmerald,
           onRefresh: () async {
             ref.invalidate(syncStatusProvider(scope));
             ref.invalidate(syncAttemptsProvider(scope));
@@ -43,10 +44,14 @@ class SyncScreen extends ConsumerWidget {
               statusAsync.when(
                 skipLoadingOnReload: false,
                 skipLoadingOnRefresh: false,
-                loading: () => const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: CircularProgressIndicator()),
+                loading: () => Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    color: AppTokens.darkEmerald,
+                    borderRadius: BorderRadius.circular(AppTokens.heroRadius),
+                  ),
+                  child: const Center(
+                    child: CircularProgressIndicator(color: AppTokens.accentLime),
                   ),
                 ),
                 error: (error, _) => Card(
@@ -56,55 +61,42 @@ class SyncScreen extends ConsumerWidget {
                     onRetry: () => ref.invalidate(syncStatusProvider(scope)),
                   ),
                 ),
-                data: (status) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Company ${status.meta.company}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
-                                  color: AppTokens.ink,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Last attempt: ${status.lastAttempt}',
-                          style: const TextStyle(color: AppTokens.muted),
-                        ),
-                        Text(
-                          'Cutoff: ${formatIst(status.meta.cutoff)}',
-                          style: const TextStyle(color: AppTokens.muted),
-                        ),
-                        if (status.meta.stale) ...[
-                          const SizedBox(height: 8),
-                          const StatusBanner(
-                            icon: Icons.warning_amber_rounded,
-                            label: 'Published snapshot is stale.',
-                            color: AppTokens.warning,
-                            backgroundColor: Color(0xFFFEF3C7),
-                          ),
-                        ],
-                      ],
+                data: (status) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HeroMetricCard(
+                      label: 'Company ${status.meta.company}',
+                      value: status.meta.stale ? 'Stale' : 'Synced',
+                      valueColor: status.meta.stale
+                          ? const Color(0xFFFFCF7D)
+                          : AppTokens.accentLime,
+                      badge: PillBadge(
+                        label: status.lastAttempt,
+                        color: AppTokens.onAccentLime,
+                        backgroundColor: AppTokens.accentLime,
+                      ),
+                      subtitle: 'Cutoff: ${formatIst(status.meta.cutoff)}',
+                      footerLabel: 'Batch',
+                      footerValue: status.meta.batch,
                     ),
-                  ),
+                    if (status.meta.stale) ...[
+                      const SizedBox(height: 12),
+                      const StatusBanner(
+                        icon: Icons.warning_amber_rounded,
+                        label: 'Published snapshot is stale.',
+                        color: AppTokens.warning,
+                        backgroundColor: AppTokens.warningTint,
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Text(
                 'Recent attempts',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               attemptsAsync.when(
                 skipLoadingOnReload: false,
                 skipLoadingOnRefresh: false,
@@ -142,15 +134,27 @@ class SyncScreen extends ConsumerWidget {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Card(
                           child: ListTile(
-                            leading: Icon(
-                              isError
-                                  ? Icons.error_outline_rounded
-                                  : Icons.sync_rounded,
-                              color: isError ? AppTokens.error : AppTokens.primary,
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: isError
+                                    ? AppTokens.errorTint
+                                    : AppTokens.softMint,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                isError
+                                    ? Icons.error_outline_rounded
+                                    : Icons.sync_rounded,
+                                color: isError
+                                    ? AppTokens.error
+                                    : AppTokens.primaryEmerald,
+                              ),
                             ),
                             title: Text(
                               attempt.batch ?? attempt.id ?? 'Sync attempt',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(
                               [
@@ -161,7 +165,10 @@ class SyncScreen extends ConsumerWidget {
                                     attempt.error!.isNotEmpty)
                                   attempt.error!,
                               ].join(' · '),
-                              style: const TextStyle(fontSize: 12),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTokens.muted,
+                              ),
                             ),
                           ),
                         ),

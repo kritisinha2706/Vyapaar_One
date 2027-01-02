@@ -1,32 +1,25 @@
-export function StatePanel({ variant = 'info', title, message, requestId, action }) {
-  const cls =
-    variant === 'warning'
-      ? 'state-panel state-warning'
-      : variant === 'error'
-        ? 'state-panel state-error'
-        : variant === 'denied'
-          ? 'state-panel state-denied'
-          : 'state-panel';
+import { Button } from './ui/Button.jsx';
+import { Icon } from './ui/BrandMark.jsx';
+import { ErrorState } from './ui/FeedbackStates.jsx';
 
+export function StatePanel({ variant = 'info', title, message, requestId, action }) {
   return (
-    <div className={cls} role={variant === 'error' || variant === 'denied' ? 'alert' : 'status'}>
-      <h2>{title}</h2>
-      {message && <p>{message}</p>}
-      {requestId && (
-        <p style={{ fontSize: 12 }}>
-          Request ID: <code>{requestId}</code>
-        </p>
-      )}
-      {action}
-    </div>
+    <ErrorState
+      variant={variant}
+      title={title}
+      message={message}
+      requestId={requestId}
+      action={action}
+    />
   );
 }
 
 export function renderApiFailure(error, { fallbackTitle = 'Could not load data', onRetry } = {}) {
   const retryBtn = onRetry ? (
-    <button type="button" className="btn" onClick={onRetry}>
-      Retry
-    </button>
+    <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+      <Icon name="refresh" className="text-label-lg" />
+      <span>Retry</span>
+    </Button>
   ) : null;
 
   if (error?.status === 409 && error?.code === 'NO_SNAPSHOT') {

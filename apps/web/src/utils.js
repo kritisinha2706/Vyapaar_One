@@ -220,7 +220,19 @@ export function formatFailureReason(code) {
   );
 }
 
-const VALID_ROUTES = new Set(['overview', 'stock', 'parties', 'inventory', 'orders', 'accounting', 'sync']);
+const VALID_ROUTES = new Set([
+  'overview',
+  'stock',
+  'parties',
+  'inventory',
+  'orders',
+  'dispatch',
+  'purchases',
+  'accounting',
+  'reports',
+  'sync',
+  'settings',
+]);
 
 export function parseHashRoute(hash) {
   const cleaned = String(hash ?? '').replace(/^#\/?/, '');

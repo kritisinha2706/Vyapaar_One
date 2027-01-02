@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../state.dart';
+import '../theme.dart';
 
 typedef _NavTab = ({
   String route,
@@ -13,8 +14,8 @@ typedef _NavTab = ({
 const _moreTab = (
   route: '/more',
   label: 'More',
-  icon: Icons.more_horiz_rounded,
-  selectedIcon: Icons.more_horiz_rounded,
+  icon: Icons.menu_rounded,
+  selectedIcon: Icons.menu_rounded,
 );
 
 const _ownerTabs = <_NavTab>[
@@ -33,8 +34,8 @@ const _ownerTabs = <_NavTab>[
   (
     route: '/parties',
     label: 'Parties',
-    icon: Icons.receipt_long_outlined,
-    selectedIcon: Icons.receipt_long_rounded,
+    icon: Icons.groups_outlined,
+    selectedIcon: Icons.groups_rounded,
   ),
   _moreTab,
 ];
@@ -94,17 +95,25 @@ class ShellScreen extends ConsumerWidget {
       body: child,
       bottomNavigationBar: tabs.length < 2
           ? null
-          : NavigationBar(
-              selectedIndex: index,
-              onDestinationSelected: (value) => context.go(tabs[value].route),
-              destinations: [
-                for (final tab in tabs)
-                  NavigationDestination(
-                    icon: Icon(tab.icon),
-                    selectedIcon: Icon(tab.selectedIcon),
-                    label: tab.label,
-                  ),
-              ],
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: AppTokens.cardBorder),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: index,
+                onDestinationSelected: (value) => context.go(tabs[value].route),
+                destinations: [
+                  for (final tab in tabs)
+                    NavigationDestination(
+                      icon: Icon(tab.icon),
+                      selectedIcon: Icon(tab.selectedIcon),
+                      label: tab.label,
+                    ),
+                ],
+              ),
             ),
     );
   }

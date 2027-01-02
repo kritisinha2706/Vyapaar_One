@@ -349,7 +349,7 @@ class OrdersScreen extends ConsumerWidget {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFEBF2FC),
+                                        color: AppTokens.softMint,
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
